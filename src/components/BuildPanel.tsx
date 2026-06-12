@@ -3,7 +3,7 @@ import {
   Package, Smartphone, Globe, Zap, GitBranch, X,
   ChevronDown, ChevronRight, Copy, Check, Download,
   Settings2, Key, RefreshCw, FileCode2, AlertCircle,
-  ExternalLink, Play, Archive,
+  ExternalLink, Play, Archive, HardDriveDownload,
 } from "lucide-react";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
@@ -717,11 +717,46 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
             : <><FileCode2 size={14} /> Gerar PLANO.md (roteiro de melhoria)</>
           }
         </button>
-        {generated && (
+          {generated && (
           <div className={`text-[12px] text-center py-1.5 rounded-xl ${generated.startsWith("✅") ? "text-green-400 bg-green-900/20" : "text-red-400 bg-red-900/20"}`}>
             {generated}
           </div>
         )}
+      </div>
+
+      {/* ── Backup pré-gerado do SK Editor ───────────────────────────────── */}
+      <div className="px-4 py-3 border-b border-gray-700/30 shrink-0 bg-[#0d1117]">
+        <div className="flex items-center gap-2 mb-2">
+          <HardDriveDownload size={14} className="text-yellow-400" />
+          <span className="text-[12px] font-bold text-yellow-300">Backup do SK Editor — código-fonte completo</span>
+          <span className="text-[10px] text-gray-600 bg-gray-800/50 px-1.5 py-0.5 rounded-full">464 KB cada</span>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {[
+            { name: "clean",        icon: "✨", label: "Versão Limpa",    color: "text-gray-300" },
+            { name: "netlify",      icon: "🔷", label: "Netlify",         color: "text-teal-300" },
+            { name: "vercel",       icon: "▲",  label: "Vercel",          color: "text-gray-200" },
+            { name: "github-pages", icon: "🌐", label: "GitHub Pages",    color: "text-green-300" },
+            { name: "pwa",          icon: "📲", label: "PWA",             color: "text-orange-300" },
+            { name: "eas",          icon: "📱", label: "EAS (Expo APK)",  color: "text-blue-300" },
+            { name: "capacitor",    icon: "⚡", label: "Capacitor APK",   color: "text-cyan-300" },
+            { name: "electron",     icon: "🖥", label: "Electron Desktop",color: "text-purple-300" },
+          ].map(item => (
+            <a
+              key={item.name}
+              href={`${import.meta.env.BASE_URL}downloads/maikon-juridico-pro-${item.name}.zip`}
+              download
+              className={`flex items-center gap-1.5 px-2.5 py-2 bg-gray-900/60 border border-gray-700/40 rounded-xl hover:bg-gray-800/60 transition-colors ${item.color}`}
+            >
+              <span className="text-[13px]">{item.icon}</span>
+              <span className="text-[11px] font-medium truncate">{item.label}</span>
+              <Download size={10} className="ml-auto shrink-0 opacity-60" />
+            </a>
+          ))}
+        </div>
+        <div className="mt-2 text-[10px] text-gray-600 text-center">
+          Código-fonte real do SK Editor, sem dependências do Replit · Pronto para importar e rodar
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto">
