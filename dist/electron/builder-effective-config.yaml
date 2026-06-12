@@ -1,0 +1,32 @@
+directories:
+  output: dist/electron
+  buildResources: build
+appId: com.maikons.juridicopro
+productName: Maikon Juridico Pro
+copyright: Copyright © 2026 Maikon Juridico Pro
+asar: true
+files:
+  - filter:
+      - electron/**/*
+      - dist/public/**/*
+      - public/icon-512.png
+      - public/icon-192.png
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: public/icon-512.png
+linux:
+  target:
+    - target: AppImage
+      arch:
+        - x64
+  icon: public/icon-512.png
+  category: Development
+nsis:
+  oneClick: true
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  deleteAppDataOnUninstall: false
+electronVersion: 42.4.0

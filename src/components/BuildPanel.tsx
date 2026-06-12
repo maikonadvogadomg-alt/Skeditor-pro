@@ -724,6 +724,49 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
         )}
       </div>
 
+      {/* ── Executáveis compilados ────────────────────────────────────────── */}
+      <div className="px-4 py-3 border-b border-gray-700/30 shrink-0 bg-[#0d1117]">
+        <div className="flex items-center gap-2 mb-2">
+          <span className="text-purple-400">🖥</span>
+          <span className="text-[12px] font-bold text-purple-300">Executável Desktop — Electron (pronto pra usar)</span>
+        </div>
+        <div className="grid grid-cols-1 gap-1.5">
+          <a
+            href={`${import.meta.env.BASE_URL}downloads/MaikonJuridicoPro-linux.AppImage`}
+            download
+            className="flex items-center gap-2 px-3 py-2.5 bg-purple-900/20 border border-purple-500/40 rounded-xl hover:bg-purple-900/40 transition-colors text-purple-300"
+          >
+            <span className="text-[16px]">🐧</span>
+            <div className="flex-1">
+              <div className="text-[12px] font-bold">Linux — AppImage (64-bit)</div>
+              <div className="text-[10px] text-purple-400/70">Baixe, dê permissão e execute. Não precisa instalar.</div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-[10px] text-purple-400/60">121 MB</div>
+              <Download size={12} className="ml-auto" />
+            </div>
+          </a>
+          <a
+            href={`${import.meta.env.BASE_URL}downloads/MaikonJuridicoPro-windows.tar.gz`}
+            download
+            className="flex items-center gap-2 px-3 py-2.5 bg-blue-900/20 border border-blue-500/40 rounded-xl hover:bg-blue-900/40 transition-colors text-blue-300"
+          >
+            <span className="text-[16px]">🪟</span>
+            <div className="flex-1">
+              <div className="text-[12px] font-bold">Windows — Portátil (64-bit)</div>
+              <div className="text-[10px] text-blue-400/70">Extraia com WinRAR ou 7-Zip → execute maikon-juridico-pro.exe</div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-[10px] text-blue-400/60">142 MB</div>
+              <Download size={12} className="ml-auto" />
+            </div>
+          </a>
+        </div>
+        <div className="mt-2 text-[10px] text-gray-600 text-center">
+          App Electron completo · Roda offline · Abre o SK Editor como janela nativa
+        </div>
+      </div>
+
       {/* ── Backup pré-gerado do SK Editor ───────────────────────────────── */}
       <div className="px-4 py-3 border-b border-gray-700/30 shrink-0 bg-[#0d1117]">
         <div className="flex items-center gap-2 mb-2">

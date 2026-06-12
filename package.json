@@ -1,14 +1,50 @@
 {
   "name": "@workspace/sk-editor",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --config vite.config.ts --host 0.0.0.0",
     "build": "vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build:zips": "node scripts/build-zips.mjs"
+    "build:zips": "node scripts/build-zips.mjs",
+    "electron:build": "pnpm build && electron-builder --linux AppImage --win nsis --x64",
+    "electron:build:linux": "pnpm build && electron-builder --linux AppImage --x64",
+    "electron:build:win": "pnpm build && electron-builder --win nsis --x64"
+  },
+  "build": {
+    "appId": "com.maikons.juridicopro",
+    "productName": "Maikon Juridico Pro",
+    "copyright": "Copyright © 2026 Maikon Juridico Pro",
+    "asar": true,
+    "directories": {
+      "output": "dist/electron"
+    },
+    "files": [
+      "electron/**/*",
+      "dist/public/**/*",
+      "public/icon-512.png",
+      "public/icon-192.png"
+    ],
+    "win": {
+      "target": [{"target": "nsis", "arch": ["x64"]}],
+      "icon": "public/icon-512.png"
+    },
+    "executableName": "maikon-juridico-pro",
+    "linux": {
+      "target": [{"target": "AppImage", "arch": ["x64"]}],
+      "icon": "public/icon-512.png",
+      "category": "Development",
+      "executableName": "maikon-juridico-pro"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "deleteAppDataOnUninstall": false
+    }
   },
   "devDependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -50,11 +86,12 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
-
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "cmdk": "^1.1.1",
     "date-fns": "^3.6.0",
+    "electron": "^42.4.0",
+    "electron-builder": "^26.15.3",
     "embla-carousel-react": "^8.6.0",
     "framer-motion": "catalog:",
     "input-otp": "^1.4.2",
