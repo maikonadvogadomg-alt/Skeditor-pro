@@ -115,6 +115,7 @@ import CombinarApps from "./CombinarApps";
 import SystemStatusPanel from "./SystemStatusPanel";
 import SiteExtractor from "./SiteExtractor";
 import BuildPanel from "./BuildPanel";
+import FileScanner from "./FileScanner";
 import { exportAsZip, importFromZip } from "@/lib/zip-service";
 
 interface EditorLayoutProps {
@@ -766,6 +767,7 @@ export default function EditorLayout({ vfs, projectName, onNewProject, onSavePro
   const [showSystemStatus, setShowSystemStatus] = useState(false);
   const [showSiteExtractor, setShowSiteExtractor] = useState(false);
   const [showBuildPanel, setShowBuildPanel] = useState(false);
+  const [showFileScanner, setShowFileScanner] = useState(false);
   const [dbConnectionString, setDbConnectionString] = useState<string>(() => localStorage.getItem("sk-db-url") || "");
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "ok" | "error">("idle");
   const [dbSQLInput, setDbSQLInput] = useState("SELECT NOW();");
@@ -2160,6 +2162,7 @@ O **Replit** é o ambiente onde o app roda durante o desenvolvimento. Ele fornec
                 { icon: <span className="text-[16px]">🔗</span>, label: "🔗 Combinar Apps", action: () => { setShowCombinarAppsPanel(true); setShowMoreMenu(false); } },
                 { icon: <span className="text-[16px]">🌐</span>, label: "🌐 Extrator de Site", action: () => { setShowSiteExtractor(true); setShowMoreMenu(false); } },
                 { icon: <span className="text-[16px]">📦</span>, label: "📦 Build & Deploy (APK, PWA, Pages...)", action: () => { setShowBuildPanel(true); setShowMoreMenu(false); } },
+                { icon: <span className="text-[16px]">🔍</span>, label: "🔍 Scanner (VFS, APK/ZIP, Web, IA)", action: () => { setShowFileScanner(true); setShowMoreMenu(false); } },
                 { icon: <Settings2 size={18} className="text-blue-300" />, label: "Info do Sistema", action: () => {
                   const content = generateSystemInfo(projectName, vfs.listFiles().length);
                   vfs.writeFile("SISTEMA.md", content);
@@ -2637,6 +2640,20 @@ O **Replit** é o ambiente onde o app roda durante o desenvolvimento. Ele fornec
             </div>
           </div>
         </>
+      )}
+
+      {/* ── SCANNER ─────────────────────────────────────────────────────── */}
+      {showFileScanner && (
+        <FileScanner
+          vfs={{
+            listFiles: () => vfs.listFiles(),
+            readFile: (p) => vfs.readFile(p) ?? null,
+          }}
+          onClose={() => setShowFileScanner(false)}
+          aiConfig={(() => {
+            try { const s = JSON.parse(localStorage.getItem("sk-ai-config") || "{}"); return { apiKey: s.key || "", apiUrl: s.url || "", apiModel: s.model || "" }; } catch { return { apiKey: "", apiUrl: "", apiModel: "" }; }
+          })()}
+        />
       )}
 
       {/* ── PAINEL DE CHECKPOINTS ─────────────────────────────────────────── */}

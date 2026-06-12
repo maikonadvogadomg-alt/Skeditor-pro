@@ -5,6 +5,7 @@ import { importFromZip } from "@/lib/zip-service";
 import {
   Project, loadProjects, saveProjects, createProject,
   upsertProject, duplicateProject, getCurrentProjectId, setCurrentProjectId,
+  reloadProjectsFromIDB, migrateProjectsToIDB,
 } from "@/lib/projects";
 import TemplateSelector from "@/components/TemplateSelector";
 import EditorLayout from "@/components/EditorLayout";
@@ -38,7 +39,20 @@ function App() {
         setCurrentProject(p);
       }
     }
-  }, []);
+    // Migração async: carrega arquivos do IndexedDB (projetos grandes)
+    migrateProjectsToIDB();
+    reloadProjectsFromIDB(all).then(updated => {
+      setProjects(updated);
+      if (id) {
+        const upd = updated.find(p => p.id === id);
+        if (upd && Object.keys(upd.files).length > 0) {
+          vfs.clear();
+          vfs.fromJSON(upd.files);
+          setCurrentProject(upd);
+        }
+      }
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveCurrentProject = useCallback((proj: Project, name?: string) => {
     const updated: Project = {

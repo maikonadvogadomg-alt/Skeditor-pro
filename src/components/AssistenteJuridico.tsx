@@ -78,6 +78,95 @@ function detectProviderName(key: string): string | null {
   return null;
 }
 
+// ─── Chamadas diretas à IA (sem proxy Replit) ─────────────────────────────
+const AUTO_DETECT_FULL: Array<[string, string, string]> = [
+  ["gsk_",  "https://api.groq.com/openai/v1",                          "llama-3.3-70b-versatile"],
+  ["sk-or-","https://openrouter.ai/api/v1",                             "openai/gpt-4o-mini"],
+  ["pplx-", "https://api.perplexity.ai",                               "sonar-pro"],
+  ["AIza",  "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash"],
+  ["xai-",  "https://api.x.ai/v1",                                     "grok-2-latest"],
+  ["sk-ant","https://api.anthropic.com/v1",                             "claude-haiku-4-20250514"],
+  ["sk-",   "https://api.openai.com/v1",                               "gpt-4o-mini"],
+];
+
+function resolveAIEndpoint(key: string, customUrl: string, customModel: string) {
+  const k = key.trim();
+  for (const [prefix, url, model] of AUTO_DETECT_FULL) {
+    if (k.startsWith(prefix)) {
+      return { isAnthropic: prefix === "sk-ant", url: (customUrl || url).replace(/\/$/, ""), model: customModel || model };
+    }
+  }
+  return { isAnthropic: false, url: (customUrl || "https://api.openai.com/v1").replace(/\/$/, ""), model: customModel || "gpt-4o-mini" };
+}
+
+function buildLegalPrompt(actionId: string, effort: number, verbosity: "curta" | "longa", customPrompt?: string): string {
+  if (customPrompt) return customPrompt;
+  const e = effort <= 2 ? "conciso e direto" : effort >= 4 ? "exaustivo e profundo" : "detalhado";
+  const v = verbosity === "longa" ? "Use parágrafos bem estruturados e seja abrangente." : "Seja breve e objetivo.";
+  const prompts: Record<string, string> = {
+    resumir:     `Você é um assistente jurídico especializado. Resuma o texto de forma ${e}, destacando pontos essenciais, fundamentações e conclusões. ${v}`,
+    revisar:     `Você é um revisor jurídico. Revise o texto corrigindo erros gramaticais, ortográficos, concordância e pontuação, no padrão formal jurídico brasileiro.${effort >= 4 ? " Melhore também coesão e estrutura argumentativa." : ""} ${v}`,
+    refinar:     `Você é um redator jurídico. Refine o texto tornando-o mais claro, preciso e persuasivo, mantendo rigor técnico-jurídico.${effort >= 4 ? " Reescreva completamente se necessário." : ""} ${v}`,
+    simplificar: `Você é um comunicador jurídico. Reescreva o texto em linguagem simples e acessível, sem jargões desnecessários, para que um cidadão comum entenda.${effort >= 3 ? " Explique os termos que precisarem aparecer." : ""} ${v}`,
+    minuta:      `Você é um advogado especializado. Gere uma minuta jurídica profissional com estrutura adequada (cabeçalho, qualificações, cláusulas, fecho) baseada no texto.${effort >= 4 ? " Inclua cláusulas detalhadas e fundamentação legal." : ""} ${v}`,
+    analisar:    `Você é um analista jurídico. Analise o texto de forma ${e}, identificando: pontos fortes/fracos, fundamentos legais, riscos, lacunas e oportunidades. ${v}`,
+  };
+  return prompts[actionId] || `Você é um assistente jurídico especializado. Processe o seguinte texto com foco em: ${actionId}. ${v}`;
+}
+
+async function callAIStreaming(
+  apiKey: string, apiUrl: string, apiModel: string,
+  messages: Array<{ role: string; content: string }>,
+  signal: AbortSignal,
+  onChunk: (full: string) => void,
+  onDone: (full: string) => void,
+): Promise<void> {
+  const key = apiKey.trim();
+  if (!key) throw new Error("Configure uma chave de API em ⚙️ Configurações primeiro.");
+  const prov = resolveAIEndpoint(key, apiUrl, apiModel);
+
+  if (prov.isAnthropic) {
+    const sys = messages.find(m => m.role === "system")?.content || "";
+    const chat = messages.filter(m => m.role !== "system");
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+      body: JSON.stringify({ model: prov.model, max_tokens: 64000, system: sys, messages: chat, temperature: 0.5 }),
+      signal,
+    });
+    if (!res.ok) { const t = await res.text(); let m = t.slice(0, 300); try { m = JSON.parse(t).error?.message || m; } catch {} throw new Error(`Anthropic ${res.status}: ${m}`); }
+    const d: any = await res.json();
+    const text = d.content?.[0]?.text || "";
+    onChunk(text); onDone(text);
+    return;
+  }
+
+  const res = await fetch(`${prov.url}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "HTTP-Referer": "https://sk-editor.app", "X-Title": "SK Editor" },
+    body: JSON.stringify({ model: prov.model, messages, stream: true, max_tokens: 32768, temperature: 0.5 }),
+    signal,
+  });
+  if (!res.ok) { const t = await res.text(); let m = t.slice(0, 300); try { m = JSON.parse(t).error?.message || m; } catch {} throw new Error(`${res.status}: ${m}`); }
+  const reader = res.body?.getReader();
+  if (!reader) throw new Error("Sem resposta do servidor.");
+  const dec = new TextDecoder();
+  let buf = "", full = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split("\n"); buf = lines.pop() || "";
+    for (const line of lines) {
+      if (!line.startsWith("data: ")) continue;
+      const d = line.slice(6).trim();
+      if (d === "[DONE]") continue;
+      try { const chunk = JSON.parse(d).choices?.[0]?.delta?.content || ""; if (chunk) { full += chunk; onChunk(full); } } catch {}
+    }
+  }
+  onDone(full);
+}
+
 const CATEGORIAS_SUGERIDAS = [
   "STF", "STJ", "TRF1", "TRF2", "TRF3", "TRF4", "TRF5", "TRF6",
   "TRT", "TJSP", "TJRJ", "TJMG", "TJRS", "Súmula", "Doutrina",
@@ -254,25 +343,12 @@ export default function AssistenteJuridico({ onBack }: Props) {
     if (!cleanKey) { setTestResult({ ok: false, msg: "❌ Insira uma chave primeiro." }); return; }
     setTesting(true); setTestResult(null);
     try {
-      const resp = await fetch("/api/legal/process", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: "Teste.", action: "resumir", effortLevel: 1, customKey: cleanKey, customUrl: apiUrl || undefined, customModel: apiModel || undefined }),
-      });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const reader = resp.body?.getReader();
-      if (!reader) throw new Error("Sem resposta");
-      const dec = new TextDecoder(); let buf = ""; let got = false;
-      while (!got) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        for (const line of buf.split("\n")) {
-          if (!line.startsWith("data: ")) continue;
-          try { const ev = JSON.parse(line.slice(6)); if (ev.content || ev.mode || ev.done) { got = true; break; } } catch {}
-        }
-      }
-      reader.cancel();
+      await callAIStreaming(
+        cleanKey, apiUrl, apiModel,
+        [{ role: "system", content: "Responda apenas 'OK'." }, { role: "user", content: "OK" }],
+        new AbortController().signal,
+        () => {}, () => {},
+      );
       setTestResult({ ok: true, msg: `✅ Chave válida! Provedor: ${detectProviderName(cleanKey) || "Custom"}` });
     } catch (e: any) {
       setTestResult({ ok: false, msg: `❌ ${e.message.slice(0, 120)}` });
@@ -328,36 +404,27 @@ export default function AssistenteJuridico({ onBack }: Props) {
 
     const controller = new AbortController();
     abortRef.current = controller;
+    const sysPrompt = buildLegalPrompt(actionId, effortLevel, verbosity, customPrompt || undefined);
+    const userContent = [
+      jurisPart ? `Jurisprudência e ementas de referência:\n${jurisPart}\n\n---` : "",
+      `Texto a processar:\n\n${text}`,
+    ].filter(Boolean).join("\n");
+    const msgs = [{ role: "system", content: sysPrompt }, { role: "user", content: userContent }];
     try {
-      await streamResponse(
-        "/api/legal/process",
-        {
-          text,
-          action:      actionId,
-          effortLevel,
-          verbosity,
-          jurisText:   jurisPart || undefined,
-          customKey:   apiKey.trim()   || undefined,
-          customUrl:   apiUrl.trim()   || undefined,
-          customModel: apiModel.trim() || undefined,
-          ...(customPrompt ? { customPrompt } : {}),
-        },
-        controller.signal,
+      await callAIStreaming(
+        apiKey, apiUrl, apiModel, msgs, controller.signal,
         (full) => setStreaming(full),
         (full) => {
           if (full.trim()) {
             setResult(full);
             if (ttsOn) { const clean = cleanForSpeech(full); speak(clean, { ...ttsConfig, enabled: true }); }
-            // Salvar no histórico
             const label = customPrompt
               ? (customActions.find(a => a.id === actionId)?.label || "Ação Custom")
               : (ACTIONS.find(a => a.id === actionId)?.label || MODES.find(m => m.id === actionId)?.label || actionId);
             const entry: HistoryEntry = {
-              id:          Date.now().toString(),
-              acao:        label,
-              inputSnippet: text.substring(0, 120),
-              resultado:   full,
-              timestamp:   new Date().toLocaleString("pt-BR"),
+              id: Date.now().toString(), acao: label,
+              inputSnippet: text.substring(0, 120), resultado: full,
+              timestamp: new Date().toLocaleString("pt-BR"),
             };
             setHistory(prev => [entry, ...prev].slice(0, 15));
           }
@@ -369,7 +436,7 @@ export default function AssistenteJuridico({ onBack }: Props) {
     } finally {
       setIsLoading(false); setStreaming(""); abortRef.current = null;
     }
-  }, [inputText, jurisText, selectedEmentas, ementas, isLoading, ttsOn, effortLevel, verbosity, apiKey, apiUrl, apiModel, customActions, streamResponse]);
+  }, [inputText, jurisText, selectedEmentas, ementas, isLoading, ttsOn, effortLevel, verbosity, apiKey, apiUrl, apiModel, customActions]);
 
   // ─── Chat de refinamento ──────────────────────────────────────────────────
   const sendChat = useCallback(async () => {
@@ -380,16 +447,15 @@ export default function AssistenteJuridico({ onBack }: Props) {
     const controller = new AbortController();
     chatAbortRef.current = controller;
     const messages = [
+      { role: "system",    content: buildLegalPrompt("refinar", effortLevel, verbosity) },
       { role: "user",      content: `O documento gerado foi:\n\n${result}` },
       { role: "assistant", content: "Entendido. Estou pronta para refinar." },
       ...chatHistory.map(m => ({ role: m.role, content: m.content })),
       { role: "user",      content: msg },
     ];
     try {
-      await streamResponse(
-        "/api/legal/refine",
-        { messages, effortLevel, verbosity, customKey: apiKey.trim() || undefined, customUrl: apiUrl.trim() || undefined, customModel: apiModel.trim() || undefined },
-        controller.signal,
+      await callAIStreaming(
+        apiKey, apiUrl, apiModel, messages, controller.signal,
         (full) => setChatHistory([...newHistory, { role: "assistant", content: full }]),
         (full) => {
           if (full.length > result.length * 0.5 && !full.toLowerCase().startsWith("para")) setResult(full);
@@ -399,7 +465,7 @@ export default function AssistenteJuridico({ onBack }: Props) {
     } catch (err: any) {
       if (err.name !== "AbortError") setChatHistory([...newHistory, { role: "assistant", content: `❌ Erro: ${err.message}` }]);
     } finally { setChatLoading(false); chatAbortRef.current = null; }
-  }, [chatInput, chatLoading, result, chatHistory, effortLevel, verbosity, apiKey, apiUrl, apiModel, streamResponse]);
+  }, [chatInput, chatLoading, result, chatHistory, effortLevel, verbosity, apiKey, apiUrl, apiModel]);
 
   const stop = () => {
     abortRef.current?.abort(); abortRef.current = null;
@@ -411,17 +477,8 @@ export default function AssistenteJuridico({ onBack }: Props) {
     const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
     const ext = file.name.split(".").pop()?.toLowerCase() || "";
     if (["pdf", "docx", "doc", "rtf"].includes(ext)) {
-      setImporting(true);
-      try {
-        const fd = new FormData(); fd.append("files", file, file.name);
-        const resp = await fetch("/api/upload/extract-text", { method: "POST", body: fd });
-        if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).message || `Erro ${resp.status}`);
-        const data = await resp.json();
-        const text: string = data.text || "";
-        if (!text.trim()) throw new Error("Arquivo sem texto legível.");
-        setInputText(prev => prev ? prev + "\n\n" + text : text);
-      } catch (err: any) { alert("Erro ao importar: " + err.message); }
-      finally { setImporting(false); }
+      alert(`Para arquivos ${ext.toUpperCase()}: copie o texto e cole no campo acima.\n\nDica: No Word/Google Docs → Arquivo → Baixar como → Texto (.txt) e importe o .txt aqui.`);
+      return;
     } else {
       const reader = new FileReader();
       reader.onload = ev => { const t = ev.target?.result as string; setInputText(prev => prev ? prev + "\n\n" + t : t); };

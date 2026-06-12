@@ -3,8 +3,10 @@ import {
   Package, Smartphone, Globe, Zap, GitBranch, X,
   ChevronDown, ChevronRight, Copy, Check, Download,
   Settings2, Key, RefreshCw, FileCode2, AlertCircle,
-  ExternalLink, Play,
+  ExternalLink, Play, Archive,
 } from "lucide-react";
+import JSZip from "jszip";
+import { saveAs } from "file-saver";
 
 interface BuildPanelProps {
   vfs: { listFiles: () => string[]; readFile: (p: string) => string | null; writeFile: (p: string, c: string) => void };
@@ -13,33 +15,21 @@ interface BuildPanelProps {
   onRunCommand?: (cmd: string) => void;
 }
 
-type BuildTarget = "eas" | "capacitor" | "githubpages" | "electron" | "pwa" | "git";
+type BuildTarget = "eas" | "capacitor" | "githubpages" | "electron" | "pwa" | "git" | "clean";
 
-interface Section {
-  id: BuildTarget;
-  label: string;
-  icon: string;
-  color: string;
-  desc: string;
-}
-
-const SECTIONS: Section[] = [
-  { id: "eas",         label: "APK via EAS (Expo)",       icon: "📱", color: "bg-blue-900/30 border-blue-500/40 text-blue-300",    desc: "Build APK/AAB pelo serviço EAS da Expo" },
-  { id: "capacitor",   label: "APK via Capacitor",         icon: "⚡", color: "bg-cyan-900/30 border-cyan-500/40 text-cyan-300",    desc: "Empacota o projeto web como APK Android" },
-  { id: "githubpages", label: "GitHub Pages",              icon: "🌐", color: "bg-green-900/30 border-green-500/40 text-green-300", desc: "Publica o projeto no GitHub Pages gratuitamente" },
-  { id: "electron",    label: "Executável (Electron)",     icon: "🖥", color: "bg-purple-900/30 border-purple-500/40 text-purple-300", desc: "Gera executável Desktop (Windows/Mac/Linux)" },
-  { id: "pwa",         label: "PWA (Instalável no Cel.)",  icon: "📲", color: "bg-orange-900/30 border-orange-500/40 text-orange-300", desc: "Adiciona suporte a instalação como app no celular" },
-  { id: "git",         label: "Deploy via Git",            icon: "🚀", color: "bg-pink-900/30 border-pink-500/40 text-pink-300",    desc: "Configura e publica via repositório Git" },
+const SECTIONS = [
+  { id: "eas"         as BuildTarget, label: "APK via EAS (Expo)",      icon: "📱", color: "bg-blue-900/30 border-blue-500/40 text-blue-300",     desc: "Build APK/AAB pelo serviço EAS da Expo" },
+  { id: "capacitor"   as BuildTarget, label: "APK via Capacitor",        icon: "⚡", color: "bg-cyan-900/30 border-cyan-500/40 text-cyan-300",     desc: "Empacota o projeto web como APK Android" },
+  { id: "githubpages" as BuildTarget, label: "GitHub Pages",             icon: "🌐", color: "bg-green-900/30 border-green-500/40 text-green-300",  desc: "Publica no GitHub Pages gratuitamente" },
+  { id: "electron"    as BuildTarget, label: "Executável (Electron)",    icon: "🖥", color: "bg-purple-900/30 border-purple-500/40 text-purple-300",desc: "Executável Desktop (Win/Mac/Linux)" },
+  { id: "pwa"         as BuildTarget, label: "PWA (Instalável no Cel.)", icon: "📲", color: "bg-orange-900/30 border-orange-500/40 text-orange-300",desc: "Instala como app no celular sem APK" },
+  { id: "git"         as BuildTarget, label: "Deploy via Git",           icon: "🚀", color: "bg-pink-900/30 border-pink-500/40 text-pink-300",     desc: "Configura e publica via repositório Git" },
+  { id: "clean"       as BuildTarget, label: "Versão Limpa (Standalone)",icon: "✨", color: "bg-gray-800/50 border-gray-500/40 text-gray-300",     desc: "ZIP limpo sem dependências do Replit" },
 ];
 
 function CodeBlock({ code, onCopy }: { code: string; onCopy?: () => void }) {
   const [copied, setCopied] = useState(false);
-  const doCopy = () => {
-    navigator.clipboard.writeText(code);
-    setCopied(true);
-    onCopy?.();
-    setTimeout(() => setCopied(false), 2000);
-  };
+  const doCopy = () => { navigator.clipboard.writeText(code); setCopied(true); onCopy?.(); setTimeout(() => setCopied(false), 2000); };
   return (
     <div className="relative bg-[#0d1117] border border-gray-800/60 rounded-xl overflow-hidden my-2">
       <div className="flex items-center justify-between px-3 py-1.5 bg-[#161b22] border-b border-gray-800/40">
@@ -53,580 +43,465 @@ function CodeBlock({ code, onCopy }: { code: string; onCopy?: () => void }) {
   );
 }
 
+// ── Helpers para geração de ZIPs ─────────────────────────────────────────────
+
+const CLEAN_VITE_CONFIG = `import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+import path from "path";
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: { "@": path.resolve(import.meta.dirname, "src") },
+  },
+  server: {
+    port: 5173,
+    host: "0.0.0.0",
+  },
+  build: {
+    outDir: "dist",
+  },
+});
+`;
+
+const GITIGNORE = `node_modules/
+dist/
+build/
+.expo/
+.expo-shared/
+*.local
+.env
+.DS_Store
+*.log
+android/
+ios/
+`;
+
+function cleanDeps(deps: Record<string, string> = {}): Record<string, string> {
+  const r: Record<string, string> = {};
+  for (const [k, v] of Object.entries(deps)) {
+    if (!k.startsWith("@replit/") && !k.startsWith("@workspace/")) r[k] = v;
+  }
+  return r;
+}
+
+function parseVfsPkg(vfs: BuildPanelProps["vfs"]): any {
+  try { return JSON.parse(vfs.readFile("package.json") || "{}"); } catch { return {}; }
+}
+
+function makeCleanPkg(pkg: any, name: string, overrides?: Partial<any>): string {
+  const cleanName = (pkg.name || name).toLowerCase().replace(/\s+/g, "-");
+  return JSON.stringify({
+    name: cleanName,
+    version: pkg.version || "1.0.0",
+    description: pkg.description || cleanName,
+    type: "module",
+    scripts: { dev: "vite", build: "vite build", preview: "vite preview" },
+    dependencies: cleanDeps(pkg.dependencies),
+    devDependencies: { ...cleanDeps(pkg.devDependencies), "vite": "^6.0.0", "@vitejs/plugin-react": "^4.0.0", "@tailwindcss/vite": "^4.0.0", "tailwindcss": "^4.0.0" },
+    ...overrides,
+  }, null, 2);
+}
+
+function getAllVfsFiles(vfs: BuildPanelProps["vfs"]): Record<string, string> {
+  const files: Record<string, string> = {};
+  for (const f of vfs.listFiles()) {
+    const content = vfs.readFile(f);
+    if (content !== null) files[f] = content;
+  }
+  return files;
+}
+
+async function generatePlatformZip(
+  target: BuildTarget,
+  vfs: BuildPanelProps["vfs"],
+  projectName: string,
+  extras: { easToken?: string; ghUser?: string; ghRepo?: string; ghToken?: string }
+): Promise<Blob> {
+  const zip = new JSZip();
+  const pkg = parseVfsPkg(vfs);
+  const name = (pkg.name || projectName).toLowerCase().replace(/\s+/g, "-");
+  const allFiles = getAllVfsFiles(vfs);
+
+  // Adiciona arquivos VFS (exceto package.json e vite.config.ts que serão substituídos)
+  const skipFiles = new Set(["package.json", "vite.config.ts", "vite.config.js"]);
+  for (const [path, content] of Object.entries(allFiles)) {
+    if (!skipFiles.has(path)) zip.file(path, content);
+  }
+  zip.file(".gitignore", GITIGNORE);
+
+  if (target === "eas") {
+    const appJson = {
+      expo: {
+        name: projectName,
+        slug: name,
+        version: pkg.version || "1.0.0",
+        orientation: "portrait",
+        icon: "./assets/icon.png",
+        splash: { image: "./assets/splash.png", resizeMode: "contain", backgroundColor: "#ffffff" },
+        platforms: ["ios", "android", "web"],
+        android: { adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#ffffff" }, package: `com.${name.replace(/-/g, "")}.app` },
+        ios: { supportsTablet: true, bundleIdentifier: `com.${name.replace(/-/g, "")}.app` },
+        web: { favicon: "./assets/favicon.png" },
+        extra: { eas: { projectId: "" } },
+      },
+    };
+    zip.file("app.json", JSON.stringify(appJson, null, 2));
+    zip.file("eas.json", JSON.stringify({
+      cli: { version: ">= 5.9.1" },
+      build: {
+        development: { developmentClient: true, distribution: "internal", env: {} },
+        preview: { distribution: "internal", android: { buildType: "apk" }, env: {} },
+        production: { android: { buildType: "apk" }, env: { EXPO_TOKEN: extras.easToken || "" } },
+      },
+      submit: { production: {} },
+    }, null, 2));
+    zip.file("babel.config.js", `module.exports = function(api) {\n  api.cache(true);\n  return { presets: ['babel-preset-expo'] };\n};\n`);
+    zip.file(".env.example", `# Cole seu token EAS aqui\nEXPO_TOKEN=${extras.easToken || "seu_token_eas_aqui"}\n`);
+    zip.file("package.json", JSON.stringify({
+      name, version: pkg.version || "1.0.0", main: "node_modules/expo/AppEntry.js",
+      scripts: { start: "expo start", android: "expo run:android", ios: "expo run:ios", web: "expo start --web", "build:apk": "eas build --platform android --profile preview" },
+      dependencies: { expo: "~51.0.0", "expo-status-bar": "~1.12.1", react: "18.2.0", "react-native": "0.74.1", ...cleanDeps(pkg.dependencies) },
+      devDependencies: { "@babel/core": "^7.20.0", "typescript": "^5.1.3" },
+    }, null, 2));
+    zip.file("README-EAS.md", `# Build APK via EAS\n\n## Pré-requisitos\n\`\`\`bash\nnpm install -g @expo/eas-cli\nnpm install\nexpo login\neas login\n\`\`\`\n\n## Configurar token EAS\n1. Acesse https://expo.dev/accounts/[user]/settings/access-tokens\n2. Crie um token e cole no \`.env\`\n\n## Build APK\n\`\`\`bash\neas build --platform android --profile preview\n# ou para produção:\neas build --platform android --profile production\n\`\`\`\n\n## Build local (sem EAS cloud)\n\`\`\`bash\neas build --platform android --profile preview --local\n\`\`\`\n`);
+
+  } else if (target === "capacitor") {
+    zip.file("vite.config.ts", CLEAN_VITE_CONFIG);
+    zip.file("package.json", makeCleanPkg(pkg, name, {
+      dependencies: { ...cleanDeps(pkg.dependencies), "@capacitor/core": "^6.0.0", "@capacitor/android": "^6.0.0", "@capacitor/ios": "^6.0.0", "@capacitor/cli": "^6.0.0" },
+    }));
+    zip.file("capacitor.config.ts", `import { CapacitorConfig } from '@capacitor/cli';\n\nconst config: CapacitorConfig = {\n  appId: 'com.${name.replace(/-/g,"")}.app',\n  appName: '${projectName}',\n  webDir: 'dist',\n  bundledWebRuntime: false,\n  server: {\n    androidScheme: 'https',\n  },\n};\n\nexport default config;\n`);
+    zip.file("android/build.gradle", `buildscript {\n  repositories { google(); mavenCentral() }\n  dependencies { classpath 'com.android.tools.build:gradle:8.2.2' }\n}\nallprojects { repositories { google(); mavenCentral() } }\n`);
+    zip.file("android/app/build.gradle", `apply plugin: 'com.android.application'\nandroid {\n  compileSdkVersion 34\n  defaultConfig {\n    applicationId "com.${name.replace(/-/g,"")}.app"\n    minSdkVersion 22\n    targetSdkVersion 34\n    versionCode 1\n    versionName "${pkg.version || "1.0.0"}"\n  }\n  buildTypes { release { minifyEnabled false } }\n}\n`);
+    zip.file("android/app/src/main/AndroidManifest.xml", `<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n  <uses-permission android:name="android.permission.INTERNET" />\n  <application android:label="${projectName}" android:usesCleartextTraffic="true">\n    <activity android:name=".MainActivity" android:exported="true">\n      <intent-filter>\n        <action android:name="android.intent.action.MAIN" />\n        <category android:name="android.intent.category.LAUNCHER" />\n      </intent-filter>\n    </activity>\n  </application>\n</manifest>\n`);
+    zip.file("android/app/src/main/res/values/strings.xml", `<?xml version="1.0" encoding="utf-8"?>\n<resources><string name="app_name">${projectName}</string></resources>\n`);
+    zip.file("scripts/build-android.sh", `#!/bin/bash\nset -e\necho "Construindo projeto web..."\nnpm run build\necho "Sincronizando com Capacitor..."\nnpx cap sync android\necho "Pronto! Abra 'android/' no Android Studio para gerar o APK."\n`);
+    zip.file("README-CAPACITOR.md", `# APK via Capacitor\n\n## Instalar dependências\n\`\`\`bash\nnpm install\nnpm install @capacitor/core @capacitor/android @capacitor/ios @capacitor/cli\n\`\`\`\n\n## Inicializar Capacitor (primeira vez)\n\`\`\`bash\nnpx cap init "${projectName}" "com.${name.replace(/-/g,"")}.app" --web-dir dist\nnpx cap add android\n\`\`\`\n\n## Build e gerar APK\n\`\`\`bash\nnpm run build\nnpx cap sync\nnpx cap open android\n# No Android Studio: Build → Generate Signed APK\n\`\`\`\n\n## Build APK por linha de comando\n\`\`\`bash\nbash scripts/build-android.sh\ncd android && ./gradlew assembleDebug\n# APK estará em: android/app/build/outputs/apk/debug/app-debug.apk\n\`\`\`\n`);
+
+  } else if (target === "githubpages") {
+    const repo = extras.ghRepo || name;
+    const viteGhPages = CLEAN_VITE_CONFIG.replace("outDir: \"dist\"", `outDir: "dist",\n    // GitHub Pages base path\n    // base: "/${repo}/",  // Descomente se o repo não for o site principal`);
+    zip.file("vite.config.ts", viteGhPages);
+    zip.file("package.json", makeCleanPkg(pkg, name));
+    zip.file(".github/workflows/deploy.yml", `name: Deploy to GitHub Pages\n\non:\n  push:\n    branches: [main, master]\n  workflow_dispatch:\n\npermissions:\n  contents: read\n  pages: write\n  id-token: write\n\nconcurrency:\n  group: "pages"\n  cancel-in-progress: false\n\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with: { node-version: '20', cache: 'npm' }\n      - run: npm ci\n      - run: npm run build\n      - uses: actions/upload-pages-artifact@v3\n        with: { path: ./dist }\n\n  deploy:\n    environment:\n      name: github-pages\n      url: \${{ steps.deployment.outputs.page_url }}\n    runs-on: ubuntu-latest\n    needs: build\n    steps:\n      - id: deployment\n        uses: actions/deploy-pages@v4\n`);
+    zip.file("README-GHPAGES.md", `# Deploy no GitHub Pages\n\n## Setup inicial\n1. Crie um repositório no GitHub\n2. \`git init && git add . && git commit -m "inicial" && git remote add origin https://github.com/${extras.ghUser || "SEU_USUARIO"}/${repo}.git\`\n3. \`git push -u origin main\`\n\n## Habilitar GitHub Pages\n1. Acesse Settings → Pages no repositório\n2. Em **Source**, selecione **GitHub Actions**\n3. O deploy ocorrerá automaticamente a cada push em main\n\n## URL do site\nhttps://${extras.ghUser || "SEU_USUARIO"}.github.io/${repo}/\n\n## Build manual\n\`\`\`bash\nnpm install\nnpm run build\n# Os arquivos ficam em dist/\n\`\`\`\n`);
+
+  } else if (target === "electron") {
+    zip.file("vite.config.ts", CLEAN_VITE_CONFIG);
+    zip.file("package.json", JSON.stringify({
+      name, version: pkg.version || "1.0.0", description: pkg.description || name,
+      main: "electron/main.js", type: "commonjs",
+      scripts: {
+        dev: "vite",
+        build: "vite build",
+        "electron:dev": "concurrently \"npm run dev\" \"wait-on http://localhost:5173 && electron .\"",
+        "electron:build": "npm run build && electron-builder",
+      },
+      dependencies: cleanDeps(pkg.dependencies),
+      devDependencies: {
+        ...cleanDeps(pkg.devDependencies),
+        electron: "^29.0.0",
+        "electron-builder": "^24.0.0",
+        concurrently: "^8.0.0",
+        "wait-on": "^7.0.0",
+        vite: "^6.0.0",
+        "@vitejs/plugin-react": "^4.0.0",
+      },
+    }, null, 2));
+    zip.file("electron/main.js", `const { app, BrowserWindow } = require('electron');\nconst path = require('path');\nconst isDev = process.env.NODE_ENV === 'development';\n\nfunction createWindow() {\n  const win = new BrowserWindow({\n    width: 1280, height: 800,\n    webPreferences: {\n      nodeIntegration: false,\n      contextIsolation: true,\n      preload: path.join(__dirname, 'preload.js'),\n    },\n    title: '${projectName}',\n  });\n\n  if (isDev) {\n    win.loadURL('http://localhost:5173');\n    win.webContents.openDevTools();\n  } else {\n    win.loadFile(path.join(__dirname, '../dist/index.html'));\n  }\n}\n\napp.whenReady().then(() => {\n  createWindow();\n  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });\n});\n\napp.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });\n`);
+    zip.file("electron/preload.js", `const { contextBridge, ipcRenderer } = require('electron');\n\ncontextBridge.exposeInMainWorld('electronAPI', {\n  platform: process.platform,\n  versions: process.versions,\n});\n`);
+    zip.file("electron-builder.yml", `appId: com.${name.replace(/-/g,"")}.app\nproductName: "${projectName}"\ndirectories:\n  buildResources: assets\n  output: dist-electron\nfiles:\n  - dist/**/*\n  - electron/**/*\n  - package.json\nwin:\n  target:\n    - target: nsis\n      arch: [x64]\nmac:\n  target: dmg\nlinux:\n  target: AppImage\n`);
+    zip.file("README-ELECTRON.md", `# Executável Desktop (Electron)\n\n## Instalar\n\`\`\`bash\nnpm install\n\`\`\`\n\n## Desenvolver\n\`\`\`bash\nnpm run electron:dev\n\`\`\`\n\n## Build executável\n\`\`\`bash\nnpm run electron:build\n\`\`\`\n\nOs executáveis ficarão em \`dist-electron/\`:\n- **Windows**: \`.exe\` (instalador NSIS)\n- **macOS**: \`.dmg\`\n- **Linux**: \`.AppImage\`\n`);
+
+  } else if (target === "pwa") {
+    zip.file("vite.config.ts", CLEAN_VITE_CONFIG);
+    zip.file("package.json", makeCleanPkg(pkg, name));
+    const manifest = {
+      name: projectName, short_name: name, start_url: "/",
+      display: "standalone", background_color: "#111a0a", theme_color: "#2d5a1b",
+      icons: [
+        { src: "icon-192.png", sizes: "192x192", type: "image/png" },
+        { src: "icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
+    };
+    zip.file("public/manifest.json", JSON.stringify(manifest, null, 2));
+    zip.file("public/sw.js", `const CACHE = 'v1';\nself.addEventListener('install', e => {\n  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/', '/index.html'])));\n});\nself.addEventListener('fetch', e => {\n  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));\n});\n`);
+    zip.file("README-PWA.md", `# PWA (Progressive Web App)\n\n## Adicionar manifest no HTML\nNo \`index.html\`, dentro do \`<head>\`:\n\`\`\`html\n<link rel="manifest" href="/manifest.json">\n<meta name="theme-color" content="#2d5a1b">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-capable" content="yes">\n\`\`\`\n\n## Registrar Service Worker no main.tsx/main.js:\n\`\`\`javascript\nif ('serviceWorker' in navigator) {\n  window.addEventListener('load', () => {\n    navigator.serviceWorker.register('/sw.js');\n  });\n}\n\`\`\`\n\n## Deploy\nHospedie com HTTPS (GitHub Pages, Vercel, Netlify).\nO browser oferecerá "Instalar app" automaticamente.\n`);
+
+  } else if (target === "git") {
+    zip.file("vite.config.ts", CLEAN_VITE_CONFIG);
+    zip.file("package.json", makeCleanPkg(pkg, name));
+    zip.file(".github/workflows/ci.yml", `name: CI\non: [push, pull_request]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with: { node-version: '20' }\n      - run: npm ci\n      - run: npm run build\n      - uses: actions/upload-artifact@v4\n        with: { name: dist, path: dist/ }\n`);
+    zip.file("README-GIT.md", `# Deploy via Git\n\n## Setup inicial\n\`\`\`bash\ngit init\ngit add .\ngit commit -m "feat: versão inicial"\n\`\`\`\n\n## Conectar ao GitHub\n\`\`\`bash\ngit remote add origin https://github.com/${extras.ghUser || "SEU_USUARIO"}/${extras.ghRepo || name}.git\ngit push -u origin main\n\`\`\`\n\n## Vercel (deploy automático)\n\`\`\`bash\nnpm i -g vercel\nvercel\n\`\`\`\n\n## Netlify\n\`\`\`bash\nnpm i -g netlify-cli\nnetlify deploy --dir dist --prod\n\`\`\`\n`);
+
+  } else { // clean
+    zip.file("vite.config.ts", CLEAN_VITE_CONFIG);
+    zip.file("package.json", makeCleanPkg(pkg, name));
+    zip.file("README.md", `# ${projectName}\n\n## Instalação\n\`\`\`bash\nnpm install\n\`\`\`\n\n## Desenvolvimento\n\`\`\`bash\nnpm run dev\n# Acesse http://localhost:5173\n\`\`\`\n\n## Build de produção\n\`\`\`bash\nnpm run build\nnpm run preview\n\`\`\`\n\n## Estrutura do projeto\n\`\`\`\nsrc/\n  components/   # Componentes React\n  lib/          # Utilitários e serviços\n  App.tsx       # Componente raiz\n  main.tsx      # Ponto de entrada\n\`\`\`\n`);
+  }
+
+  return zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: BuildPanelProps) {
   const [expanded, setExpanded] = useState<BuildTarget | null>(null);
   const [easToken, setEasToken] = useState(() => localStorage.getItem("sk-eas-token") || "");
   const [githubUser, setGithubUser] = useState(() => localStorage.getItem("sk-gh-user") || "");
   const [githubRepo, setGithubRepo] = useState(() => localStorage.getItem("sk-gh-repo") || projectName.toLowerCase().replace(/\s+/g, "-"));
   const [githubToken, setGithubToken] = useState(() => localStorage.getItem("sk-gh-token") || "");
+  const [generating, setGenerating] = useState<BuildTarget | null>(null);
+  const [generatingAll, setGeneratingAll] = useState(false);
   const [generated, setGenerated] = useState<string | null>(null);
 
   const toggle = (id: BuildTarget) => setExpanded(e => e === id ? null : id);
 
-  const files = vfs.listFiles();
-  const hasPkg = files.some(f => f === "package.json");
-  const hasAppJson = files.some(f => f === "app.json");
-  const hasEasJson = files.some(f => f === "eas.json");
-  const hasIndexHtml = files.some(f => f === "index.html" || f.endsWith("/index.html"));
-
-  const saveToken = useCallback(() => {
+  const saveConfig = useCallback(() => {
     localStorage.setItem("sk-eas-token", easToken);
     localStorage.setItem("sk-gh-user", githubUser);
     localStorage.setItem("sk-gh-repo", githubRepo);
     localStorage.setItem("sk-gh-token", githubToken);
   }, [easToken, githubUser, githubRepo, githubToken]);
 
-  const generateEASFiles = useCallback(() => {
-    if (!hasAppJson) {
-      const appJson = JSON.stringify({
-        expo: {
-          name: projectName,
-          slug: projectName.toLowerCase().replace(/\s+/g, "-"),
-          version: "1.0.0",
-          orientation: "portrait",
-          icon: "./assets/icon.png",
-          splash: { image: "./assets/splash.png", resizeMode: "contain", backgroundColor: "#141c0d" },
-          android: { adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#141c0d" }, package: "com.skapp." + projectName.toLowerCase().replace(/[^a-z0-9]/g, "") },
-          plugins: ["expo-router"],
-        }
-      }, null, 2);
-      vfs.writeFile("app.json", appJson);
-    }
+  const handleDownloadZip = useCallback(async (target: BuildTarget) => {
+    setGenerating(target); setGenerated(null);
+    try {
+      saveConfig();
+      const blob = await generatePlatformZip(target, vfs, projectName, {
+        easToken, ghUser: githubUser, ghRepo: githubRepo, ghToken: githubToken,
+      });
+      const labels: Record<string, string> = {
+        eas: "eas", capacitor: "capacitor", githubpages: "github-pages",
+        electron: "electron", pwa: "pwa", git: "git", clean: "clean",
+      };
+      saveAs(blob, `${projectName.toLowerCase().replace(/\s+/g, "-")}-${labels[target]}.zip`);
+      setGenerated(`✅ ZIP ${target} gerado com sucesso!`);
+    } catch (e: any) {
+      setGenerated(`❌ Erro: ${e.message}`);
+    } finally { setGenerating(null); }
+  }, [vfs, projectName, easToken, githubUser, githubRepo, githubToken, saveConfig]);
 
-    if (!hasEasJson) {
-      const easJson = JSON.stringify({
-        cli: { version: ">= 3.0.0" },
-        build: {
-          development: { developmentClient: true, distribution: "internal" },
-          preview: { distribution: "internal", android: { buildType: "apk" } },
-          production: { android: { buildType: "app-bundle" } }
-        },
-        submit: { production: {} }
-      }, null, 2);
-      vfs.writeFile("eas.json", easJson);
-    }
-
-    if (easToken) {
-      localStorage.setItem("sk-eas-token", easToken);
-    }
-
-    setGenerated("eas");
-  }, [vfs, projectName, hasAppJson, hasEasJson, easToken]);
-
-  const generatePWAFiles = useCallback(() => {
-    const manifest = JSON.stringify({
-      name: projectName,
-      short_name: projectName.slice(0, 12),
-      description: `${projectName} — PWA`,
-      start_url: "/",
-      display: "standalone",
-      background_color: "#141c0d",
-      theme_color: "#1c2714",
-      orientation: "portrait-primary",
-      icons: [
-        { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-        { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }
-      ],
-      categories: ["productivity", "utilities"],
-      lang: "pt-BR",
-    }, null, 2);
-    vfs.writeFile("manifest.json", manifest);
-
-    const sw = `const CACHE = 'sk-cache-v1';
-const ASSETS = ['/', '/index.html', '/manifest.json'];
-
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
-});
-
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
-});
-
-self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
-    const clone = res.clone();
-    caches.open(CACHE).then(c => c.put(e.request, clone));
-    return res;
-  })));
-});`;
-    vfs.writeFile("public/sw.js", sw);
-
-    let html = vfs.readFile("index.html") || "";
-    if (html && !html.includes("manifest.json")) {
-      html = html.replace("</head>", `  <link rel="manifest" href="/manifest.json">\n  <meta name="theme-color" content="#1c2714">\n  <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js');}<\/script>\n</head>`);
-      vfs.writeFile("index.html", html);
-    }
-
-    setGenerated("pwa");
-  }, [vfs, projectName]);
-
-  const generateGitHubPagesFiles = useCallback(() => {
-    const workflow = `name: Deploy to GitHub Pages
-
-on:
-  push:
-    branches: [ main, master ]
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
-
-jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: \${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: 'npm'
-      - run: npm ci
-      - run: npm run build
-        env:
-          NODE_ENV: production
-      - uses: actions/configure-pages@v4
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: './dist'
-      - uses: actions/deploy-pages@v4
-        id: deployment
-`;
-    vfs.writeFile(".github/workflows/deploy.yml", workflow);
-
-    const gitignore = vfs.readFile(".gitignore") || "";
-    if (!gitignore.includes("node_modules")) {
-      vfs.writeFile(".gitignore", gitignore + "\nnode_modules/\ndist/\n.env\n.env.local\n");
-    }
-
-    setGenerated("githubpages");
-  }, [vfs]);
-
-  const generateElectronFiles = useCallback(() => {
-    const main = `const { app, BrowserWindow, shell } = require('electron');
-const path = require('path');
-const isDev = process.env.NODE_ENV !== 'production';
-
-function createWindow() {
-  const win = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    minWidth: 800,
-    minHeight: 600,
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      preload: path.join(__dirname, 'preload.js'),
-    },
-    icon: path.join(__dirname, 'assets/icon.png'),
-    title: '${projectName}',
-    backgroundColor: '#141c0d',
-  });
-
-  if (isDev) {
-    win.loadURL('http://localhost:5173');
-    win.webContents.openDevTools();
-  } else {
-    win.loadFile(path.join(__dirname, 'dist/index.html'));
-  }
-
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
-    return { action: 'deny' };
-  });
-}
-
-app.whenReady().then(createWindow);
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
-`;
-    vfs.writeFile("electron/main.js", main);
-
-    const preload = `const { contextBridge, ipcRenderer } = require('electron');
-contextBridge.exposeInMainWorld('electronAPI', {
-  platform: process.platform,
-  openExternal: (url) => ipcRenderer.invoke('open-external', url),
-});`;
-    vfs.writeFile("electron/preload.js", preload);
-
-    const pkg = vfs.readFile("package.json");
-    if (pkg) {
-      try {
-        const p = JSON.parse(pkg);
-        p.main = p.main || "electron/main.js";
-        p.scripts = p.scripts || {};
-        p.scripts["electron"] = "electron .";
-        p.scripts["electron:dev"] = "concurrently \"npm run dev\" \"electron .\"";
-        p.scripts["electron:build"] = "npm run build && electron-builder";
-        p.devDependencies = p.devDependencies || {};
-        p.devDependencies["electron"] = "^28.0.0";
-        p.devDependencies["electron-builder"] = "^24.0.0";
-        p.devDependencies["concurrently"] = "^8.0.0";
-        p.build = {
-          appId: `com.skapp.${projectName.toLowerCase().replace(/[^a-z0-9]/g, "")}`,
-          productName: projectName,
-          directories: { output: "release" },
-          files: ["dist/**", "electron/**"],
-          win: { target: "nsis", icon: "assets/icon.png" },
-          mac: { target: "dmg", icon: "assets/icon.icns" },
-          linux: { target: "AppImage", icon: "assets/icon.png" },
+  const handleDownloadAll = useCallback(async () => {
+    setGeneratingAll(true); setGenerated(null);
+    try {
+      saveConfig();
+      const targets: BuildTarget[] = ["clean", "capacitor", "eas", "githubpages", "electron", "pwa"];
+      const superZip = new JSZip();
+      for (const target of targets) {
+        const blob = await generatePlatformZip(target, vfs, projectName, {
+          easToken, ghUser: githubUser, ghRepo: githubRepo, ghToken: githubToken,
+        });
+        const bytes = await blob.arrayBuffer();
+        const labels: Record<string, string> = {
+          eas: "eas", capacitor: "capacitor", githubpages: "github-pages",
+          electron: "electron", pwa: "pwa", git: "git", clean: "clean",
         };
-        vfs.writeFile("package.json", JSON.stringify(p, null, 2));
-      } catch {}
-    }
+        superZip.file(`${projectName.toLowerCase().replace(/\s+/g, "-")}-${labels[target]}.zip`, bytes);
+      }
+      const finalBlob = await superZip.generateAsync({ type: "blob" });
+      saveAs(finalBlob, `${projectName.toLowerCase().replace(/\s+/g, "-")}-todos-os-builds.zip`);
+      setGenerated("✅ Todos os ZIPs gerados com sucesso!");
+    } catch (e: any) { setGenerated(`❌ Erro: ${e.message}`); }
+    finally { setGeneratingAll(false); }
+  }, [vfs, projectName, easToken, githubUser, githubRepo, githubToken, saveConfig]);
 
-    setGenerated("electron");
-  }, [vfs, projectName]);
+  const files = vfs.listFiles();
+  const hasPkg = files.some(f => f === "package.json");
+  const hasIndexHtml = files.some(f => f === "index.html" || f.endsWith("/index.html"));
 
-  const generateCapacitorFiles = useCallback(() => {
-    const capConfig = `import { CapacitorConfig } from '@capacitor/cli';
-
-const config: CapacitorConfig = {
-  appId: 'com.skapp.${projectName.toLowerCase().replace(/[^a-z0-9]/g, "")}',
-  appName: '${projectName}',
-  webDir: 'dist',
-  server: {
-    androidScheme: 'https',
-  },
-  android: {
-    buildOptions: {
-      keystorePath: undefined,
-      keystoreAlias: undefined,
-    },
-  },
-};
-
-export default config;
-`;
-    vfs.writeFile("capacitor.config.ts", capConfig);
-    setGenerated("capacitor");
-  }, [vfs, projectName]);
-
-  const renderContent = (id: BuildTarget) => {
-    const appSlug = projectName.toLowerCase().replace(/[^a-z0-9-]/g, "-");
-
-    if (id === "eas") return (
-      <div className="space-y-3 px-3 pb-3">
-        <p className="text-[12px] text-gray-400">Gera um APK Android real usando o serviço EAS da Expo. Requer conta gratuita em <a href="https://expo.dev" target="_blank" rel="noreferrer" className="text-blue-400 underline">expo.dev</a>.</p>
-
-        <div>
-          <label className="text-[11px] text-gray-500 font-bold block mb-1">Token EAS (expo.dev → Account → Access Tokens)</label>
+  const sectionContent: Record<BuildTarget, React.ReactNode> = {
+    eas: (
+      <div className="space-y-3 p-3">
+        <div className="flex items-start gap-2 text-[12px] text-yellow-400 bg-yellow-900/10 border border-yellow-700/30 rounded-xl p-2.5">
+          <AlertCircle size={12} className="shrink-0 mt-0.5" />
+          <span>Requer conta <a href="https://expo.dev" target="_blank" rel="noreferrer" className="underline">expo.dev</a> + <a href="https://expo.dev/eas" target="_blank" rel="noreferrer" className="underline">EAS CLI</a> instalado</span>
+        </div>
+        <div className="space-y-2">
+          <label className="text-[11px] text-gray-500 font-semibold uppercase tracking-wider">Token EAS</label>
           <div className="flex gap-2">
-            <input
-              type="password"
-              value={easToken}
-              onChange={e => setEasToken(e.target.value)}
-              placeholder="expo_...seu_token_aqui..."
-              className="flex-1 px-3 py-2 bg-[#0e1a0a] border border-gray-700/50 rounded-xl text-[12px] font-mono text-gray-300 placeholder-gray-700 outline-none focus:border-blue-500/60"
-            />
-            <button onClick={saveToken} className="px-3 py-2 bg-blue-600/20 border border-blue-500/40 rounded-xl text-[11px] text-blue-300 font-bold">
-              Salvar
-            </button>
+            <input type="password" value={easToken} onChange={e => setEasToken(e.target.value)} placeholder="expo_..." className="flex-1 px-3 py-2 bg-[#0d1117] border border-gray-700/50 rounded-xl text-[12px] text-gray-200 outline-none focus:border-blue-500/60" />
+            <button onClick={saveConfig} className="px-3 py-2 bg-blue-600/20 border border-blue-500/40 rounded-xl text-blue-300 text-[12px] hover:bg-blue-600/30"><Key size={12} /></button>
           </div>
         </div>
-
-        <button
-          onClick={generateEASFiles}
-          className="w-full py-2.5 bg-blue-600/20 border border-blue-500/40 rounded-xl text-[13px] text-blue-300 font-bold hover:bg-blue-600/30 transition-all"
-        >
-          📁 Gerar app.json + eas.json automaticamente
-        </button>
-
-        {generated === "eas" && (
-          <div className="p-2.5 bg-green-950/20 border border-green-700/40 rounded-xl">
-            <p className="text-[11px] text-green-400 font-bold">✅ Arquivos gerados: app.json e eas.json</p>
-          </div>
-        )}
-
-        <div className="text-[11px] text-gray-500 space-y-1">
-          <p className="font-bold text-gray-400">Passo a passo (execute no terminal):</p>
-        </div>
-        <CodeBlock code={`# 1. Instalar EAS CLI
-npm install -g eas-cli
-
-# 2. Fazer login com seu token
-export EXPO_TOKEN="${easToken || "seu_token_aqui"}"
-eas login
-
-# 3. Inicializar o projeto
-eas build:configure
-
-# 4. Build APK de preview (mais rápido)
-eas build --platform android --profile preview
-
-# 5. Download do APK ao terminar
-# (link será exibido no terminal)`}
-        />
-        <p className="text-[10px] text-gray-600">💡 Build na nuvem — sem precisar instalar Android Studio. Leva ~10 minutos.</p>
+        <div className="text-[12px] text-gray-500 font-semibold">Comandos:</div>
+        <CodeBlock code={`npm install -g @expo/eas-cli\nnpm install\nexpo login\neas login\neas build --platform android --profile preview`} onCopy={() => onRunCommand?.("eas build --platform android --profile preview")} />
+        <div className="text-[12px] text-gray-500 font-semibold">Build local (sem internet):</div>
+        <CodeBlock code={`eas build --platform android --profile preview --local`} onCopy={() => onRunCommand?.("eas build --platform android --profile preview --local")} />
       </div>
-    );
-
-    if (id === "capacitor") return (
-      <div className="space-y-3 px-3 pb-3">
-        <p className="text-[12px] text-gray-400">Empacota qualquer projeto web (React, Vue, HTML) como APK Android usando o Capacitor.</p>
-
-        <button
-          onClick={generateCapacitorFiles}
-          className="w-full py-2.5 bg-cyan-600/20 border border-cyan-500/40 rounded-xl text-[13px] text-cyan-300 font-bold hover:bg-cyan-600/30"
-        >
-          📁 Gerar capacitor.config.ts
-        </button>
-
-        {generated === "capacitor" && (
-          <div className="p-2.5 bg-green-950/20 border border-green-700/40 rounded-xl">
-            <p className="text-[11px] text-green-400 font-bold">✅ capacitor.config.ts gerado</p>
-          </div>
-        )}
-
-        <CodeBlock code={`# 1. Instalar Capacitor
-npm install @capacitor/core @capacitor/cli @capacitor/android
-
-# 2. Build do projeto web
-npm run build
-
-# 3. Inicializar Capacitor
-npx cap init "${projectName}" "com.skapp.${appSlug}"
-
-# 4. Adicionar plataforma Android
-npx cap add android
-
-# 5. Sincronizar arquivos
-npx cap sync android
-
-# 6. Abrir no Android Studio
-npx cap open android
-# → No Android Studio: Build → Build APK`}
-        />
-        <p className="text-[10px] text-gray-600">💡 Requer Android Studio instalado no computador.</p>
+    ),
+    capacitor: (
+      <div className="space-y-3 p-3">
+        <div className="text-[12px] text-gray-500 font-semibold">Instalar Capacitor:</div>
+        <CodeBlock code={`npm install\nnpm install @capacitor/core @capacitor/android @capacitor/cli\nnpx cap init\nnpx cap add android`} onCopy={() => onRunCommand?.("npm install @capacitor/core @capacitor/android @capacitor/cli")} />
+        <div className="text-[12px] text-gray-500 font-semibold">Build APK:</div>
+        <CodeBlock code={`npm run build\nnpx cap sync\nnpx cap open android\n# No Android Studio: Build → Generate Signed APK`} />
+        <div className="text-[12px] text-gray-500 font-semibold">Build linha de comando:</div>
+        <CodeBlock code={`npm run build && npx cap sync\ncd android && ./gradlew assembleDebug\n# APK: android/app/build/outputs/apk/debug/`} onCopy={() => onRunCommand?.("npm run build && npx cap sync")} />
       </div>
-    );
-
-    if (id === "githubpages") return (
-      <div className="space-y-3 px-3 pb-3">
-        <p className="text-[12px] text-gray-400">Publica automaticamente no GitHub Pages via GitHub Actions a cada push na branch main.</p>
-
+    ),
+    githubpages: (
+      <div className="space-y-3 p-3">
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="text-[11px] text-gray-500 font-bold block mb-1">Usuário GitHub</label>
-            <input value={githubUser} onChange={e => setGithubUser(e.target.value)} onBlur={saveToken} placeholder="seu-usuario" className="w-full px-3 py-2 bg-[#0e1a0a] border border-gray-700/50 rounded-xl text-[12px] font-mono text-gray-300 placeholder-gray-700 outline-none focus:border-green-500/60" />
+            <label className="text-[11px] text-gray-500 block mb-1">Usuário GitHub</label>
+            <input value={githubUser} onChange={e => setGithubUser(e.target.value)} placeholder="seu-usuario" className="w-full px-3 py-2 bg-[#0d1117] border border-gray-700/50 rounded-xl text-[12px] text-gray-200 outline-none focus:border-green-500/60" />
           </div>
           <div>
-            <label className="text-[11px] text-gray-500 font-bold block mb-1">Nome do Repositório</label>
-            <input value={githubRepo} onChange={e => setGithubRepo(e.target.value)} onBlur={saveToken} placeholder={appSlug} className="w-full px-3 py-2 bg-[#0e1a0a] border border-gray-700/50 rounded-xl text-[12px] font-mono text-gray-300 placeholder-gray-700 outline-none focus:border-green-500/60" />
+            <label className="text-[11px] text-gray-500 block mb-1">Nome do Repositório</label>
+            <input value={githubRepo} onChange={e => setGithubRepo(e.target.value)} placeholder="meu-projeto" className="w-full px-3 py-2 bg-[#0d1117] border border-gray-700/50 rounded-xl text-[12px] text-gray-200 outline-none focus:border-green-500/60" />
           </div>
         </div>
-
-        <button
-          onClick={generateGitHubPagesFiles}
-          className="w-full py-2.5 bg-green-600/20 border border-green-500/40 rounded-xl text-[13px] text-green-300 font-bold hover:bg-green-600/30"
-        >
-          📁 Gerar .github/workflows/deploy.yml + .gitignore
-        </button>
-
-        {generated === "githubpages" && (
-          <div className="p-2.5 bg-green-950/20 border border-green-700/40 rounded-xl">
-            <p className="text-[11px] text-green-400 font-bold">✅ Arquivos de deploy gerados</p>
-            <p className="text-[10px] text-gray-500 mt-0.5">Faça push para o GitHub e ative GitHub Pages nas configurações do repositório.</p>
-          </div>
+        <div className="text-[12px] text-gray-500 font-semibold">Comandos:</div>
+        <CodeBlock code={`git init && git add .\ngit commit -m "inicial"\ngit remote add origin https://github.com/${githubUser || "USUARIO"}/${githubRepo || "repo"}.git\ngit push -u origin main`} onCopy={() => onRunCommand?.("git init && git add . && git commit -m 'inicial'")} />
+        <div className="text-[11px] text-gray-500">O workflow `.github/workflows/deploy.yml` fará o deploy automático no push.</div>
+        {githubUser && githubRepo && (
+          <a href={`https://${githubUser}.github.io/${githubRepo}/`} target="_blank" rel="noreferrer"
+            className="flex items-center gap-1 text-[12px] text-green-400 hover:underline">
+            <ExternalLink size={11} /> {githubUser}.github.io/{githubRepo}/
+          </a>
         )}
-
-        <CodeBlock code={`# 1. Inicializar Git (se ainda não tiver)
-git init
-git add .
-git commit -m "Initial commit"
-
-# 2. Criar repositório no GitHub e conectar
-git remote add origin https://github.com/${githubUser || "SEU-USUARIO"}/${githubRepo || appSlug}.git
-git branch -M main
-
-# 3. Enviar código
-git push -u origin main
-
-# 4. Ativar GitHub Pages
-# Vá em: Repositório → Settings → Pages
-# Source: GitHub Actions`}
-        />
-        <p className="text-[10px] text-gray-600">🌐 Site ficará em: https://{githubUser || "usuario"}.github.io/{githubRepo || appSlug}/</p>
       </div>
-    );
-
-    if (id === "electron") return (
-      <div className="space-y-3 px-3 pb-3">
-        <p className="text-[12px] text-gray-400">Gera um executável desktop (.exe, .dmg, .AppImage) que abre seu projeto como um app nativo.</p>
-
-        <button
-          onClick={generateElectronFiles}
-          className="w-full py-2.5 bg-purple-600/20 border border-purple-500/40 rounded-xl text-[13px] text-purple-300 font-bold hover:bg-purple-600/30"
-        >
-          📁 Gerar electron/main.js + electron/preload.js + config no package.json
-        </button>
-
-        {generated === "electron" && (
-          <div className="p-2.5 bg-green-950/20 border border-green-700/40 rounded-xl">
-            <p className="text-[11px] text-green-400 font-bold">✅ Arquivos Electron gerados</p>
-          </div>
-        )}
-
-        <CodeBlock code={`# 1. Instalar dependências
-npm install
-
-# 2. Testar em modo desenvolvimento
-npm run electron:dev
-
-# 3. Gerar executável de distribuição
-npm run electron:build
-# → Arquivos em: release/`}
-        />
-        <p className="text-[10px] text-gray-600">💡 O build gera: .exe (Windows), .dmg (macOS), .AppImage (Linux)</p>
+    ),
+    electron: (
+      <div className="space-y-3 p-3">
+        <div className="text-[12px] text-gray-500 font-semibold">Instalar dependências:</div>
+        <CodeBlock code={`npm install\nnpm install --save-dev electron electron-builder concurrently wait-on`} onCopy={() => onRunCommand?.("npm install --save-dev electron electron-builder")} />
+        <div className="text-[12px] text-gray-500 font-semibold">Desenvolver:</div>
+        <CodeBlock code={`npm run electron:dev`} onCopy={() => onRunCommand?.("npm run electron:dev")} />
+        <div className="text-[12px] text-gray-500 font-semibold">Build executável:</div>
+        <CodeBlock code={`npm run electron:build\n# Saída em dist-electron/\n# Windows: .exe | macOS: .dmg | Linux: .AppImage`} onCopy={() => onRunCommand?.("npm run electron:build")} />
       </div>
-    );
-
-    if (id === "pwa") return (
-      <div className="space-y-3 px-3 pb-3">
-        <p className="text-[12px] text-gray-400">Transforma seu site em um app instalável no celular (Android/iOS) sem precisar de loja de aplicativos.</p>
-
-        <button
-          onClick={generatePWAFiles}
-          className="w-full py-2.5 bg-orange-600/20 border border-orange-500/40 rounded-xl text-[13px] text-orange-300 font-bold hover:bg-orange-600/30"
-        >
-          📁 Gerar manifest.json + Service Worker (public/sw.js)
-        </button>
-
-        {generated === "pwa" && (
-          <div className="p-2.5 bg-green-950/20 border border-green-700/40 rounded-xl">
-            <p className="text-[11px] text-green-400 font-bold">✅ Arquivos PWA gerados e index.html atualizado</p>
-            <p className="text-[10px] text-gray-500 mt-0.5">Adicione ícones em /icons/icon-192.png e icon-512.png</p>
+    ),
+    pwa: (
+      <div className="space-y-3 p-3">
+        <div className="flex items-start gap-2 text-[12px] text-blue-400 bg-blue-900/10 border border-blue-700/30 rounded-xl p-2.5">
+          <AlertCircle size={12} className="shrink-0 mt-0.5" />
+          <span>O ZIP inclui manifest.json e sw.js. Adicione as tags no index.html conforme o README.</span>
+        </div>
+        <div className="text-[12px] text-gray-500 font-semibold">Script de Service Worker incluído. Adicione no HTML:</div>
+        <CodeBlock code={`<link rel="manifest" href="/manifest.json">\n<meta name="theme-color" content="#2d5a1b">`} />
+        <div className="text-[12px] text-gray-500 font-semibold">Hospedar com HTTPS (GitHub Pages, Vercel, Netlify):</div>
+        <CodeBlock code={`npm run build\n# Hospedar dist/ em qualquer servidor HTTPS`} onCopy={() => onRunCommand?.("npm run build")} />
+      </div>
+    ),
+    git: (
+      <div className="space-y-3 p-3">
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="text-[11px] text-gray-500 block mb-1">Usuário GitHub</label>
+            <input value={githubUser} onChange={e => setGithubUser(e.target.value)} placeholder="seu-usuario" className="w-full px-3 py-2 bg-[#0d1117] border border-gray-700/50 rounded-xl text-[12px] text-gray-200 outline-none focus:border-pink-500/60" />
           </div>
-        )}
-
-        <div className="p-3 bg-[#0e1a0a] border border-gray-700/30 rounded-xl space-y-1.5">
-          <p className="text-[11px] text-gray-400 font-bold">Requisitos para instalação PWA:</p>
-          <ul className="text-[10px] text-gray-600 space-y-1 list-disc list-inside">
-            <li>Site servido em HTTPS</li>
-            <li>manifest.json com ícones 192x192 e 512x512</li>
-            <li>Service Worker registrado</li>
-            <li>No Android: botão "Adicionar à tela inicial" aparece automaticamente</li>
-          </ul>
+          <div>
+            <label className="text-[11px] text-gray-500 block mb-1">Token GitHub</label>
+            <input type="password" value={githubToken} onChange={e => setGithubToken(e.target.value)} placeholder="ghp_..." className="w-full px-3 py-2 bg-[#0d1117] border border-gray-700/50 rounded-xl text-[12px] text-gray-200 outline-none focus:border-pink-500/60" />
+          </div>
+        </div>
+        <div className="text-[12px] text-gray-500 font-semibold">Criar repositório e fazer push:</div>
+        <CodeBlock code={`git init && git add . && git commit -m "inicial"\ncurl -H "Authorization: token ${githubToken || "TOKEN"}" \\\n  https://api.github.com/user/repos \\\n  -d '{"name":"${githubRepo || "meu-repo"}","private":false}'\ngit remote add origin https://github.com/${githubUser || "USER"}/${githubRepo || "REPO"}.git\ngit push -u origin main`} onCopy={() => onRunCommand?.("git init && git add . && git commit -m 'inicial'")} />
+        <div className="text-[12px] text-gray-500 font-semibold">Vercel (deploy rápido):</div>
+        <CodeBlock code={`npx vercel`} onCopy={() => onRunCommand?.("npx vercel")} />
+      </div>
+    ),
+    clean: (
+      <div className="space-y-3 p-3">
+        <div className="text-[12px] text-gray-400">Versão limpa sem nenhuma dependência do Replit. Pronta para rodar localmente ou hospedar em qualquer servidor.</div>
+        <div className="text-[12px] text-gray-500 font-semibold">Rodar localmente:</div>
+        <CodeBlock code={`npm install\nnpm run dev\n# Acesse http://localhost:5173`} onCopy={() => onRunCommand?.("npm install && npm run dev")} />
+        <div className="space-y-1.5 bg-[#0d1117] border border-gray-800/40 rounded-xl p-3">
+          <div className="text-[11px] text-gray-500 font-semibold">Conteúdo do ZIP:</div>
+          <div className="text-[11px] text-gray-600 space-y-0.5">
+            <div>✓ Todos os {files.length} arquivo(s) do projeto</div>
+            <div>✓ package.json limpo (sem @replit/*)</div>
+            <div>✓ vite.config.ts sem plugins Replit</div>
+            <div>✓ .gitignore e README.md</div>
+          </div>
         </div>
       </div>
-    );
-
-    if (id === "git") return (
-      <div className="space-y-3 px-3 pb-3">
-        <p className="text-[12px] text-gray-400">Configura e publica o projeto no Git (GitHub, GitLab, Bitbucket) com os arquivos necessários.</p>
-
-        <div>
-          <label className="text-[11px] text-gray-500 font-bold block mb-1">Token GitHub (para push automático)</label>
-          <input
-            type="password"
-            value={githubToken}
-            onChange={e => setGithubToken(e.target.value)}
-            onBlur={saveToken}
-            placeholder="ghp_...seu_token_aqui..."
-            className="w-full px-3 py-2 bg-[#0e1a0a] border border-gray-700/50 rounded-xl text-[12px] font-mono text-gray-300 placeholder-gray-700 outline-none focus:border-pink-500/60"
-          />
-        </div>
-
-        <button
-          onClick={() => {
-            const gitignore = vfs.readFile(".gitignore") || "";
-            if (!gitignore.includes("node_modules")) {
-              vfs.writeFile(".gitignore", `node_modules/\ndist/\nbuild/\n.env\n.env.local\n.DS_Store\n*.log\n`);
-            }
-            if (!vfs.readFile("README.md")) {
-              vfs.writeFile("README.md", `# ${projectName}\n\nProjeto criado com SK Code Editor.\n\n## Como rodar\n\n\`\`\`bash\nnpm install\nnpm run dev\n\`\`\`\n`);
-            }
-            setGenerated("git");
-          }}
-          className="w-full py-2.5 bg-pink-600/20 border border-pink-500/40 rounded-xl text-[13px] text-pink-300 font-bold hover:bg-pink-600/30"
-        >
-          📁 Gerar .gitignore + README.md
-        </button>
-
-        {generated === "git" && (
-          <div className="p-2.5 bg-green-950/20 border border-green-700/40 rounded-xl">
-            <p className="text-[11px] text-green-400 font-bold">✅ .gitignore e README.md gerados</p>
-          </div>
-        )}
-
-        <CodeBlock code={`# Setup inicial
-git init
-git add .
-git commit -m "feat: projeto inicial"
-
-# Conectar ao GitHub
-git remote add origin https://${githubToken ? githubToken + "@" : ""}github.com/${githubUser || "SEU-USUARIO"}/${githubRepo || appSlug}.git
-git branch -M main
-git push -u origin main
-
-# Para commits futuros
-git add .
-git commit -m "update: descrição das mudanças"
-git push`}
-        />
-      </div>
-    );
-
-    return null;
+    ),
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#141c0d] text-gray-200">
-      <div className="flex items-center gap-2 px-4 py-3 bg-[#1c2714] border-b border-gray-700/40 shrink-0">
-        <Package size={16} className="text-orange-400" />
-        <span className="text-sm font-bold flex-1">Painel de Build & Deploy</span>
-        <span className="text-[10px] text-gray-600">{projectName}</span>
-        <button onClick={onClose} className="p-1 rounded hover:bg-white/10 text-gray-500">
-          <X size={15} />
-        </button>
+    <div className="fixed inset-0 z-[9990] flex flex-col bg-[#0d1117]">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-700/60 bg-[#161b22] shrink-0">
+        <div className="flex items-center gap-2">
+          <Package size={18} className="text-green-400" />
+          <span className="text-[15px] font-bold text-white">Build & Deploy</span>
+          {!hasPkg && !hasIndexHtml && (
+            <span className="text-[11px] text-yellow-500 bg-yellow-900/20 border border-yellow-700/30 px-2 py-0.5 rounded-full">Projeto vazio</span>
+          )}
+        </div>
+        <button onClick={onClose} className="p-2 rounded-xl hover:bg-white/10 text-gray-400"><X size={18} /></button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {/* Status */}
-        <div className="grid grid-cols-3 gap-2 mb-3">
-          <div className={`px-2 py-1.5 rounded-lg text-center border text-[10px] font-bold ${hasPkg ? "bg-green-900/20 border-green-700/30 text-green-400" : "bg-gray-900/20 border-gray-700/30 text-gray-600"}`}>
-            {hasPkg ? "✅" : "❌"} package.json
+      {/* Botão "Baixar Todos" destacado */}
+      <div className="px-4 py-3 border-b border-gray-700/30 shrink-0 bg-[#111622]">
+        <button
+          onClick={handleDownloadAll}
+          disabled={generatingAll}
+          className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-green-700/30 to-blue-700/30 border border-green-500/40 rounded-2xl text-[14px] text-white font-bold hover:from-green-600/40 hover:to-blue-600/40 transition-all disabled:opacity-60"
+        >
+          {generatingAll
+            ? <><RefreshCw size={15} className="animate-spin" /> Gerando todos os ZIPs...</>
+            : <><Archive size={15} /> Baixar TODOS os ZIPs (pacote completo)</>
+          }
+        </button>
+        {generated && (
+          <div className={`mt-2 text-[12px] text-center py-1.5 rounded-xl ${generated.startsWith("✅") ? "text-green-400 bg-green-900/20" : "text-red-400 bg-red-900/20"}`}>
+            {generated}
           </div>
-          <div className={`px-2 py-1.5 rounded-lg text-center border text-[10px] font-bold ${hasAppJson ? "bg-green-900/20 border-green-700/30 text-green-400" : "bg-gray-900/20 border-gray-700/30 text-gray-600"}`}>
-            {hasAppJson ? "✅" : "—"} app.json
-          </div>
-          <div className={`px-2 py-1.5 rounded-lg text-center border text-[10px] font-bold ${hasIndexHtml ? "bg-green-900/20 border-green-700/30 text-green-400" : "bg-gray-900/20 border-gray-700/30 text-gray-600"}`}>
-            {hasIndexHtml ? "✅" : "—"} index.html
-          </div>
+        )}
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        <div className="px-4 py-3 space-y-2">
+          {SECTIONS.map(sec => (
+            <div key={sec.id} className={`border rounded-2xl overflow-hidden ${sec.color}`}>
+              <button
+                onClick={() => toggle(sec.id)}
+                className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors"
+              >
+                <span className="text-[18px]">{sec.icon}</span>
+                <div className="flex-1 text-left">
+                  <div className="text-[13px] font-bold">{sec.label}</div>
+                  <div className="text-[11px] opacity-60">{sec.desc}</div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={(e) => { e.stopPropagation(); handleDownloadZip(sec.id); }}
+                    disabled={generating === sec.id}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl text-[11px] font-bold text-white transition-colors disabled:opacity-60"
+                  >
+                    {generating === sec.id
+                      ? <RefreshCw size={11} className="animate-spin" />
+                      : <Download size={11} />
+                    }
+                    {generating === sec.id ? "..." : "ZIP"}
+                  </button>
+                  {expanded === sec.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                </div>
+              </button>
+              {expanded === sec.id && (
+                <div className="border-t border-white/10 bg-[#0d1117]/80">
+                  {sectionContent[sec.id]}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
 
-        {SECTIONS.map((s) => (
-          <div key={s.id} className="border border-gray-700/40 rounded-xl overflow-hidden">
-            <button
-              onClick={() => toggle(s.id)}
-              className={`w-full flex items-center gap-3 px-3 py-3 transition-all hover:bg-white/5 ${expanded === s.id ? "bg-white/5" : ""}`}
-            >
-              <span className="text-lg shrink-0">{s.icon}</span>
-              <div className="flex-1 text-left">
-                <p className="text-[13px] font-bold text-gray-200">{s.label}</p>
-                <p className="text-[10px] text-gray-500">{s.desc}</p>
-              </div>
-              {expanded === s.id ? <ChevronDown size={14} className="text-gray-500 shrink-0" /> : <ChevronRight size={14} className="text-gray-600 shrink-0" />}
-            </button>
-            {expanded === s.id && (
-              <div className="border-t border-gray-700/30">
-                {renderContent(s.id)}
-              </div>
-            )}
+        <div className="px-4 pb-4">
+          <div className="bg-[#161b22] border border-gray-800/40 rounded-2xl p-4 space-y-2">
+            <div className="text-[12px] text-gray-500 font-semibold uppercase tracking-wider">Projeto atual</div>
+            <div className="grid grid-cols-2 gap-2 text-[12px] text-gray-400">
+              <div>📄 {files.length} arquivo(s)</div>
+              <div>📦 {hasPkg ? "package.json ✓" : "sem package.json"}</div>
+              <div>🌐 {hasIndexHtml ? "index.html ✓" : "sem index.html"}</div>
+              <div>🔑 EAS token: {easToken ? "configurado ✓" : "não configurado"}</div>
+            </div>
           </div>
-        ))}
-
-        <div className="p-3 bg-[#0e1a0a] border border-gray-700/30 rounded-xl">
-          <p className="text-[11px] text-gray-500">💡 <b className="text-gray-400">Dica:</b> Para executar os comandos, use o painel Terminal abaixo (ícone ⬛) ou via Termux no Android.</p>
         </div>
       </div>
     </div>
