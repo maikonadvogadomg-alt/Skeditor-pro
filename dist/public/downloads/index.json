@@ -1,0 +1,58 @@
+[
+  {
+    "name": "clean",
+    "label": "Versão Limpa",
+    "filename": "maikon-juridico-pro-clean.zip",
+    "size": 474814,
+    "generated": "2026-06-12T22:16:17.679Z"
+  },
+  {
+    "name": "netlify",
+    "label": "Netlify",
+    "filename": "maikon-juridico-pro-netlify.zip",
+    "size": 475095,
+    "generated": "2026-06-12T22:16:17.680Z"
+  },
+  {
+    "name": "vercel",
+    "label": "Vercel",
+    "filename": "maikon-juridico-pro-vercel.zip",
+    "size": 475156,
+    "generated": "2026-06-12T22:16:17.680Z"
+  },
+  {
+    "name": "github-pages",
+    "label": "GitHub Pages",
+    "filename": "maikon-juridico-pro-github-pages.zip",
+    "size": 475588,
+    "generated": "2026-06-12T22:16:17.680Z"
+  },
+  {
+    "name": "pwa",
+    "label": "PWA",
+    "filename": "maikon-juridico-pro-pwa.zip",
+    "size": 474892,
+    "generated": "2026-06-12T22:16:17.681Z"
+  },
+  {
+    "name": "eas",
+    "label": "EAS",
+    "filename": "maikon-juridico-pro-eas.zip",
+    "size": 476147,
+    "generated": "2026-06-12T22:16:17.681Z"
+  },
+  {
+    "name": "capacitor",
+    "label": "Capacitor",
+    "filename": "maikon-juridico-pro-capacitor.zip",
+    "size": 475339,
+    "generated": "2026-06-12T22:16:17.681Z"
+  },
+  {
+    "name": "electron",
+    "label": "Electron",
+    "filename": "maikon-juridico-pro-electron.zip",
+    "size": 475789,
+    "generated": "2026-06-12T22:16:17.682Z"
+  }
+]

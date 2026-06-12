@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Maikon Juridico Pro",
+    "slug": "maikon-juridico-pro",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "maikonjuridicopro",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0d1117"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.maikons.juridicopro"
+    },
+    "android": {
+      "package": "com.maikons.juridicopro",
+      "versionCode": 1,
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0d1117"
+      },
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "owner": "maikon1",
+    "extra": {
+      "eas": {
+        "projectId": "cc8c6104-6ffc-4a73-9b15-988641ee399e"
+      }
+    }
+  }
+}
