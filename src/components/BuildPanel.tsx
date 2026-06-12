@@ -15,7 +15,7 @@ interface BuildPanelProps {
   onRunCommand?: (cmd: string) => void;
 }
 
-type BuildTarget = "eas" | "capacitor" | "githubpages" | "electron" | "pwa" | "git" | "clean";
+type BuildTarget = "eas" | "capacitor" | "githubpages" | "electron" | "pwa" | "git" | "clean" | "netlify" | "vercel";
 
 const SECTIONS = [
   { id: "eas"         as BuildTarget, label: "APK via EAS (Expo)",      icon: "📱", color: "bg-blue-900/30 border-blue-500/40 text-blue-300",     desc: "Build APK/AAB pelo serviço EAS da Expo" },
@@ -24,7 +24,9 @@ const SECTIONS = [
   { id: "electron"    as BuildTarget, label: "Executável (Electron)",    icon: "🖥", color: "bg-purple-900/30 border-purple-500/40 text-purple-300",desc: "Executável Desktop (Win/Mac/Linux)" },
   { id: "pwa"         as BuildTarget, label: "PWA (Instalável no Cel.)", icon: "📲", color: "bg-orange-900/30 border-orange-500/40 text-orange-300",desc: "Instala como app no celular sem APK" },
   { id: "git"         as BuildTarget, label: "Deploy via Git",           icon: "🚀", color: "bg-pink-900/30 border-pink-500/40 text-pink-300",     desc: "Configura e publica via repositório Git" },
-  { id: "clean"       as BuildTarget, label: "Versão Limpa (Standalone)",icon: "✨", color: "bg-gray-800/50 border-gray-500/40 text-gray-300",     desc: "ZIP limpo sem dependências do Replit" },
+  { id: "netlify"     as BuildTarget, label: "Netlify (Publicar grátis)", icon: "🔷", color: "bg-teal-900/30 border-teal-500/40 text-teal-300",    desc: "Deploy gratuito com URL pública em minutos" },
+  { id: "vercel"      as BuildTarget, label: "Vercel (Publicar grátis)",  icon: "▲", color: "bg-gray-900/50 border-gray-400/40 text-gray-200",    desc: "Deploy grátis + SSL automático via Vercel" },
+  { id: "clean"       as BuildTarget, label: "Versão Limpa (Standalone)", icon: "✨", color: "bg-gray-800/50 border-gray-500/40 text-gray-300",     desc: "ZIP limpo sem dependências do Replit" },
 ];
 
 function CodeBlock({ code, onCopy }: { code: string; onCopy?: () => void }) {
@@ -236,10 +238,96 @@ async function generatePlatformZip(
     zip.file(".github/workflows/ci.yml", `name: CI\non: [push, pull_request]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with: { node-version: '20' }\n      - run: npm ci\n      - run: npm run build\n      - uses: actions/upload-artifact@v4\n        with: { name: dist, path: dist/ }\n`);
     zip.file("README-GIT.md", `# Deploy via Git\n\n## Setup inicial\n\`\`\`bash\ngit init\ngit add .\ngit commit -m "feat: versão inicial"\n\`\`\`\n\n## Conectar ao GitHub\n\`\`\`bash\ngit remote add origin https://github.com/${extras.ghUser || "SEU_USUARIO"}/${extras.ghRepo || name}.git\ngit push -u origin main\n\`\`\`\n\n## Vercel (deploy automático)\n\`\`\`bash\nnpm i -g vercel\nvercel\n\`\`\`\n\n## Netlify\n\`\`\`bash\nnpm i -g netlify-cli\nnetlify deploy --dir dist --prod\n\`\`\`\n`);
 
+  } else if (target === "netlify") {
+    zip.file("vite.config.ts", CLEAN_VITE_CONFIG);
+    zip.file("package.json", makeCleanPkg(pkg, name));
+    zip.file("netlify.toml", `[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+`);
+    zip.file("README-NETLIFY.md", `# Deploy no Netlify
+
+## Método 1 — Arrastar e soltar (mais fácil)
+1. Rode \`npm install && npm run build\` localmente
+2. Acesse https://app.netlify.com/drop
+3. Arraste a pasta \`dist/\` para a área de deploy
+4. ✅ Site publicado com URL automática!
+
+## Método 2 — Via CLI
+\`\`\`bash
+npm install
+npm run build
+npx netlify-cli deploy --dir dist --prod
+\`\`\`
+
+## Método 3 — Via GitHub (deploy automático)
+1. Envie o projeto para um repositório GitHub
+2. Acesse https://app.netlify.com → "Add new site" → "Import from Git"
+3. Configure:
+   - Build command: \`npm run build\`
+   - Publish directory: \`dist\`
+4. ✅ Deploy automático a cada push!
+
+## URL do seu site
+Após o deploy, a Netlify fornece uma URL gratuita como:
+\`https://seu-nome-abc123.netlify.app\`
+
+Você pode configurar um domínio personalizado grátis.
+`);
+
+  } else if (target === "vercel") {
+    zip.file("vite.config.ts", CLEAN_VITE_CONFIG);
+    zip.file("package.json", makeCleanPkg(pkg, name));
+    zip.file("vercel.json", JSON.stringify({
+      buildCommand: "npm run build",
+      outputDirectory: "dist",
+      framework: "vite",
+      rewrites: [{ source: "/(.*)", destination: "/index.html" }],
+    }, null, 2));
+    zip.file(".vercelignore", `node_modules\n.env\n*.log\n`);
+    zip.file("README-VERCEL.md", `# Deploy na Vercel
+
+## Método 1 — Via CLI (mais rápido)
+\`\`\`bash
+npm install
+npm run build
+npx vercel
+# Siga as instruções no terminal
+# Responda: "Qual framework?" → Vite
+\`\`\`
+
+## Método 2 — Via importação do GitHub
+1. Envie o projeto para um repositório GitHub
+2. Acesse https://vercel.com/new
+3. Importe o repositório
+4. Vercel detecta Vite automaticamente
+5. ✅ Deploy automático a cada push!
+
+## Método 3 — Via drag-and-drop
+1. Rode \`npm run build\` localmente  
+2. Acesse https://vercel.com/new
+3. Arraste a pasta \`dist/\` 
+4. ✅ Online em segundos!
+
+## URL do site
+Após o deploy:
+\`https://seu-projeto.vercel.app\`
+
+SSL gratuito e CDN global incluídos.
+`);
+
   } else { // clean
     zip.file("vite.config.ts", CLEAN_VITE_CONFIG);
     zip.file("package.json", makeCleanPkg(pkg, name));
-    zip.file("README.md", `# ${projectName}\n\n## Instalação\n\`\`\`bash\nnpm install\n\`\`\`\n\n## Desenvolvimento\n\`\`\`bash\nnpm run dev\n# Acesse http://localhost:5173\n\`\`\`\n\n## Build de produção\n\`\`\`bash\nnpm run build\nnpm run preview\n\`\`\`\n\n## Estrutura do projeto\n\`\`\`\nsrc/\n  components/   # Componentes React\n  lib/          # Utilitários e serviços\n  App.tsx       # Componente raiz\n  main.tsx      # Ponto de entrada\n\`\`\`\n`);
+    zip.file("README.md", `# ${projectName}\n\n## Instalação\n\`\`\`bash\nnpm install\n\`\`\`\n\n## Desenvolvimento\n\`\`\`bash\nnpm run dev\n# Acesse http://localhost:5173\n\`\`\`\n\n## Build de produção\n\`\`\`bash\nnpm run build\nnpm run preview\n\`\`\`\n\n## Publicar online\n\n### Netlify (grátis)\n1. \`npm run build\`\n2. Arraste a pasta \`dist/\` para https://app.netlify.com/drop\n\n### Vercel (grátis)\n\`\`\`bash\nnpx vercel\n\`\`\`\n\n## Estrutura do projeto\n\`\`\`\nsrc/\n  components/   # Componentes React\n  lib/          # Utilitários e serviços\n  App.tsx       # Componente raiz\n  main.tsx      # Ponto de entrada\n\`\`\`\n`);
   }
 
   return zip.generateAsync({ type: "blob", compression: "DEFLATE" });
@@ -276,6 +364,7 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
       const labels: Record<string, string> = {
         eas: "eas", capacitor: "capacitor", githubpages: "github-pages",
         electron: "electron", pwa: "pwa", git: "git", clean: "clean",
+        netlify: "netlify", vercel: "vercel",
       };
       saveAs(blob, `${projectName.toLowerCase().replace(/\s+/g, "-")}-${labels[target]}.zip`);
       setGenerated(`✅ ZIP ${target} gerado com sucesso!`);
@@ -288,7 +377,7 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
     setGeneratingAll(true); setGenerated(null);
     try {
       saveConfig();
-      const targets: BuildTarget[] = ["clean", "capacitor", "eas", "githubpages", "electron", "pwa"];
+      const targets: BuildTarget[] = ["clean", "netlify", "vercel", "githubpages", "pwa", "capacitor", "eas", "electron"];
       const superZip = new JSZip();
       for (const target of targets) {
         const blob = await generatePlatformZip(target, vfs, projectName, {
@@ -298,6 +387,7 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
         const labels: Record<string, string> = {
           eas: "eas", capacitor: "capacitor", githubpages: "github-pages",
           electron: "electron", pwa: "pwa", git: "git", clean: "clean",
+          netlify: "netlify", vercel: "vercel",
         };
         superZip.file(`${projectName.toLowerCase().replace(/\s+/g, "-")}-${labels[target]}.zip`, bytes);
       }
@@ -307,6 +397,142 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
     } catch (e: any) { setGenerated(`❌ Erro: ${e.message}`); }
     finally { setGeneratingAll(false); }
   }, [vfs, projectName, easToken, githubUser, githubRepo, githubToken, saveConfig]);
+
+  const [planGenerated, setPlanGenerated] = useState(false);
+
+  const handleGeneratePlano = useCallback(() => {
+    const name = projectName;
+    const fileList = vfs.listFiles();
+    const plano = `# 📋 Plano de Melhoria — ${name}
+
+> Gerado em: ${new Date().toLocaleString("pt-BR")}
+> Arquivos no projeto: ${fileList.length}
+
+---
+
+## ✅ Fase Atual — Versão Web (Replit)
+- [x] App rodando no Replit como Progressive Web App
+- [x] Editor de código com Virtual File System (VFS)
+- [x] Persistência com IndexedDB + localStorage
+- [x] Assistente IA com chamadas diretas (sem proxy)
+- [x] Build & Deploy com ZIPs para todas as plataformas
+- [x] Scanner de arquivos (VFS, APK/ZIP, Web, IA)
+
+---
+
+## 📦 Fase 2 — Publicação Web (Próximo Passo - Mais Fácil)
+
+### Netlify (recomendado — grátis, sem conta necessária)
+1. Baixe o ZIP da **Versão Limpa** ou **Netlify** no Build & Deploy
+2. Extraia e rode: \`npm install && npm run build\`
+3. Arraste a pasta \`dist/\` para: https://app.netlify.com/drop
+4. ✅ Pronto — URL pública imediata!
+
+### Vercel
+1. Baixe o ZIP **Vercel** no Build & Deploy
+2. Extraia e rode: \`npm install\`
+3. Execute: \`npx vercel\`
+4. Siga o assistente e escolha "Vite"
+
+### GitHub Pages (grátis + domínio personalizado)
+1. Baixe o ZIP **GitHub Pages** no Build & Deploy
+2. Crie repositório no GitHub
+3. O workflow \`.github/workflows/deploy.yml\` publica automaticamente
+
+---
+
+## 📲 Fase 3 — PWA (Instalar no Celular sem APK)
+
+**Requisito:** Site publicado com HTTPS (Netlify ou Vercel)
+
+1. Publique online (Fase 2)
+2. Acesse o site no Chrome do celular
+3. Menu → "Adicionar à tela inicial"
+4. ✅ App instalado! Sem loja, sem APK
+
+> Esta é a forma mais rápida de ter o app no celular.
+
+---
+
+## 📱 Fase 4 — APK Android via Capacitor
+
+**Requisito:** Node.js 20+ + Android Studio instalados localmente
+
+1. Baixe o ZIP **Capacitor** no Build & Deploy
+2. Extraia e execute:
+   \`\`\`bash
+   npm install
+   npm install @capacitor/core @capacitor/android @capacitor/cli
+   npx cap init "${name}" "com.${name.toLowerCase().replace(/[^a-z]/g, '')}.app" --web-dir dist
+   npx cap add android
+   npm run build
+   npx cap sync
+   npx cap open android
+   \`\`\`
+3. No Android Studio: Build → Generate Signed APK
+4. Distribua o APK diretamente
+
+---
+
+## 📱 Fase 5 — APK via EAS (Expo App Services)
+
+**Requisito:** Conta gratuita em expo.dev + CLI instalado
+
+1. Baixe o ZIP **EAS** no Build & Deploy
+2. Extraia e execute:
+   \`\`\`bash
+   npm install -g @expo/eas-cli
+   npm install
+   expo login
+   eas login
+   eas build --platform android --profile preview
+   \`\`\`
+3. Download do APK pelo painel expo.dev
+
+---
+
+## 🖥️ Fase 6 — Executável Desktop (Electron)
+
+**Requisito:** Node.js 20+ instalado localmente
+
+1. Baixe o ZIP **Electron** no Build & Deploy
+2. Extraia e execute:
+   \`\`\`bash
+   npm install
+   npm run electron:dev    # Para testar
+   npm run electron:build  # Para gerar .exe/.dmg/.AppImage
+   \`\`\`
+
+---
+
+## 🗺️ Roadmap de Funcionalidades
+
+| Funcionalidade | Prioridade | Fase |
+|---|---|---|
+| Publicação no Netlify/Vercel | 🔴 Alta | 2 |
+| PWA instalável no celular | 🔴 Alta | 3 |
+| Editor de tabelas / markdown rich | 🟡 Média | Contínua |
+| Sincronização em nuvem | 🟡 Média | Contínua |
+| APK Android (Capacitor) | 🟢 Baixa | 4 |
+| App Store / Play Store | 🟢 Baixa | 5-6 |
+
+---
+
+## 💡 Dica Importante
+
+> **A estratégia correta é progressiva:**
+> 1. Web publicada → 2. PWA no celular → 3. APK quando necessário
+>
+> Tentar ir direto para APK sem passar pela Web publicada
+> é mais difícil e não é necessário para a maioria dos casos.
+
+---
+*Arquivo gerado automaticamente pelo SK Editor*
+`;
+    vfs.writeFile("PLANO.md", plano);
+    setPlanGenerated(true);
+    setTimeout(() => setPlanGenerated(false), 3000);
+  }, [projectName, vfs]);
 
   const files = vfs.listFiles();
   const hasPkg = files.some(f => f === "package.json");
@@ -405,18 +631,52 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
         <CodeBlock code={`npx vercel`} onCopy={() => onRunCommand?.("npx vercel")} />
       </div>
     ),
+    netlify: (
+      <div className="space-y-3 p-3">
+        <div className="flex items-start gap-2 text-[12px] text-teal-400 bg-teal-900/10 border border-teal-700/30 rounded-xl p-2.5">
+          <span className="shrink-0">🔷</span>
+          <span>Deploy grátis em <a href="https://netlify.com" target="_blank" rel="noreferrer" className="underline">netlify.com</a> — sem cartão de crédito.</span>
+        </div>
+        <div className="text-[12px] text-gray-500 font-semibold">Método mais fácil — arrastar pasta:</div>
+        <CodeBlock code={`npm install\nnpm run build\n# Acesse https://app.netlify.com/drop\n# Arraste a pasta dist/ para o site`} onCopy={() => onRunCommand?.("npm run build")} />
+        <div className="text-[12px] text-gray-500 font-semibold">Via CLI:</div>
+        <CodeBlock code={`npm install\nnpm run build\nnpx netlify-cli deploy --dir dist --prod`} />
+        <a href="https://app.netlify.com/drop" target="_blank" rel="noreferrer"
+          className="flex items-center gap-1 text-[12px] text-teal-400 hover:underline">
+          <ExternalLink size={11} /> Abrir Netlify Drop
+        </a>
+      </div>
+    ),
+    vercel: (
+      <div className="space-y-3 p-3">
+        <div className="flex items-start gap-2 text-[12px] text-gray-300 bg-gray-800/40 border border-gray-600/30 rounded-xl p-2.5">
+          <span className="shrink-0">▲</span>
+          <span>Deploy grátis em <a href="https://vercel.com" target="_blank" rel="noreferrer" className="underline">vercel.com</a> — SSL automático + CDN global.</span>
+        </div>
+        <div className="text-[12px] text-gray-500 font-semibold">Via CLI (recomendado):</div>
+        <CodeBlock code={`npm install\nnpm run build\nnpx vercel\n# Siga o assistente: Framework → Vite\n# URL pública gerada automaticamente`} onCopy={() => onRunCommand?.("npm run build")} />
+        <div className="text-[12px] text-gray-500 font-semibold">Via drag-and-drop:</div>
+        <CodeBlock code={`npm run build\n# Acesse https://vercel.com/new\n# Arraste a pasta dist/`} />
+        <a href="https://vercel.com/new" target="_blank" rel="noreferrer"
+          className="flex items-center gap-1 text-[12px] text-gray-300 hover:underline">
+          <ExternalLink size={11} /> Abrir Vercel Dashboard
+        </a>
+      </div>
+    ),
     clean: (
       <div className="space-y-3 p-3">
         <div className="text-[12px] text-gray-400">Versão limpa sem nenhuma dependência do Replit. Pronta para rodar localmente ou hospedar em qualquer servidor.</div>
         <div className="text-[12px] text-gray-500 font-semibold">Rodar localmente:</div>
         <CodeBlock code={`npm install\nnpm run dev\n# Acesse http://localhost:5173`} onCopy={() => onRunCommand?.("npm install && npm run dev")} />
+        <div className="text-[12px] text-gray-500 font-semibold">Publicar online (mais fácil):</div>
+        <CodeBlock code={`npm run build\n# Arraste dist/ para https://app.netlify.com/drop`} onCopy={() => onRunCommand?.("npm run build")} />
         <div className="space-y-1.5 bg-[#0d1117] border border-gray-800/40 rounded-xl p-3">
           <div className="text-[11px] text-gray-500 font-semibold">Conteúdo do ZIP:</div>
           <div className="text-[11px] text-gray-600 space-y-0.5">
             <div>✓ Todos os {files.length} arquivo(s) do projeto</div>
             <div>✓ package.json limpo (sem @replit/*)</div>
             <div>✓ vite.config.ts sem plugins Replit</div>
-            <div>✓ .gitignore e README.md</div>
+            <div>✓ .gitignore + README.md com instruções</div>
           </div>
         </div>
       </div>
@@ -436,20 +696,29 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
         <button onClick={onClose} className="p-2 rounded-xl hover:bg-white/10 text-gray-400"><X size={18} /></button>
       </div>
 
-      {/* Botão "Baixar Todos" destacado */}
-      <div className="px-4 py-3 border-b border-gray-700/30 shrink-0 bg-[#111622]">
+      {/* Botão "Baixar Todos" + PLANO.md */}
+      <div className="px-4 py-3 border-b border-gray-700/30 shrink-0 bg-[#111622] space-y-2">
         <button
           onClick={handleDownloadAll}
           disabled={generatingAll}
           className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-green-700/30 to-blue-700/30 border border-green-500/40 rounded-2xl text-[14px] text-white font-bold hover:from-green-600/40 hover:to-blue-600/40 transition-all disabled:opacity-60"
         >
           {generatingAll
-            ? <><RefreshCw size={15} className="animate-spin" /> Gerando todos os ZIPs...</>
-            : <><Archive size={15} /> Baixar TODOS os ZIPs (pacote completo)</>
+            ? <><RefreshCw size={15} className="animate-spin" /> Gerando ZIPs ({SECTIONS.length} plataformas)...</>
+            : <><Archive size={15} /> Baixar TODOS os ZIPs ({SECTIONS.length} plataformas)</>
+          }
+        </button>
+        <button
+          onClick={handleGeneratePlano}
+          className="w-full flex items-center justify-center gap-2 py-2.5 bg-amber-900/20 border border-amber-600/30 rounded-2xl text-[13px] text-amber-300 font-semibold hover:bg-amber-900/30 transition-all"
+        >
+          {planGenerated
+            ? <><Check size={14} className="text-green-400" /> PLANO.md salvo no projeto!</>
+            : <><FileCode2 size={14} /> Gerar PLANO.md (roteiro de melhoria)</>
           }
         </button>
         {generated && (
-          <div className={`mt-2 text-[12px] text-center py-1.5 rounded-xl ${generated.startsWith("✅") ? "text-green-400 bg-green-900/20" : "text-red-400 bg-red-900/20"}`}>
+          <div className={`text-[12px] text-center py-1.5 rounded-xl ${generated.startsWith("✅") ? "text-green-400 bg-green-900/20" : "text-red-400 bg-red-900/20"}`}>
             {generated}
           </div>
         )}
