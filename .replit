@@ -13,6 +13,10 @@ externalPort = 5000
 localPort = 22595
 externalPort = 80
 
+[[ports]]
+localPort = 22596
+externalPort = 3001
+
 [deployment]
 deploymentTarget = "cloudrun"
 run = ["sh", "-c", "bash -c printf \"%s\\n\\n%s\" \"$0\" \"$1\" Please use the \u001B[1;93mConfiguration\u001B[0m pane to configure your run command. For more info, see: https://docs.replit.com/replit-workspace/configuring-repl#run"]
