@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scanner de Projeto - Advogado</title>
+  <style>
+    body { font-family: Arial; background: #0f172a; color: #ddd; padding: 15px; }
+    textarea { width: 100%; height: 300px; background: #020617; color: #0f0; border: 1px solid #334155; padding: 10px; }
+    button { padding: 12px 20px; margin: 8px 4px; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 16px; }
+    .result { margin-top: 15px; background: #111827; padding: 15px; border-radius: 8px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>🔎 Scanner de Projeto Jurídico</h1>
+  <p>Cole aqui a lista de arquivos do ZIP ou o conteúdo do package.json:</p>
+  <textarea id="input" placeholder="Cole aqui..."></textarea><br>
+  <button onclick="analisar()">Analisar Projeto</button>
+  <button onclick="limpar()">Limpar</button>
+
+  <div id="result" class="result">Resultado aparecerá aqui...</div>
+
+  <script>
+    function analisar() {
+      const texto = document.getElementById('input').value.toLowerCase();
+      let saida = "=== ANÁLISE DO PROJETO ===\n\n";
+
+      if (texto.includes("package.json")) saida += "✅ Tem package.json\n";
+      if (texto.includes("vite")) saida += "✅ É projeto Vite (React)\n";
+      if (texto.includes("capacitor")) saida += "⚠️ Tem Capacitor (APK)\n";
+      if (texto.includes("netlify")) saida += "✅ Configurado para Netlify\n";
+      if (texto.includes("react")) saida += "✅ Usa React\n";
+      if (texto.includes(".tsx") || texto.includes("app.tsx")) saida += "✅ Usa TypeScript + React\n";
+      if (texto.includes("supabase") || texto.includes("neon")) saida += "⚠️ Usa banco de dados (Supabase/Neon)\n";
+      if (texto.includes("manifest.json")) saida += "✅ Tem PWA\n";
+
+      saida += "\n=== RECOMENDAÇÃO ===\n";
+      saida += "1. Primeiro objetivo: fazer o site abrir no navegador\n";
+      saida += "2. Depois corrigir importação de ZIP\n";
+      saida += "3. Só depois pensar em APK\n";
+      saida += "\nMe mande esta lista + o package.json para eu te dar o plano exato.";
+
+      document.getElementById('result').innerHTML = saida;
+    }
+
+    function limpar() {
+      document.getElementById('input').value = '';
+      document.getElementById('result').innerHTML = 'Resultado aparecerá aqui...';
+    }
+  </script>
+</body>
+</html>

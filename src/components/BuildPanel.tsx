@@ -747,17 +747,17 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
             </div>
           </a>
           <a
-            href={`${import.meta.env.BASE_URL}downloads/MaikonJuridicoPro-windows.tar.gz`}
+            href={`${import.meta.env.BASE_URL}downloads/MaikonJuridicoPro-windows.zip`}
             download
             className="flex items-center gap-2 px-3 py-2.5 bg-blue-900/20 border border-blue-500/40 rounded-xl hover:bg-blue-900/40 transition-colors text-blue-300"
           >
             <span className="text-[16px]">🪟</span>
             <div className="flex-1">
               <div className="text-[12px] font-bold">Windows — Portátil (64-bit)</div>
-              <div className="text-[10px] text-blue-400/70">Extraia com WinRAR ou 7-Zip → execute maikon-juridico-pro.exe</div>
+              <div className="text-[10px] text-blue-400/70">Extraia com WinRAR ou 7-Zip → execute "Maikon Juridico Pro.exe"</div>
             </div>
             <div className="text-right shrink-0">
-              <div className="text-[10px] text-blue-400/60">142 MB</div>
+              <div className="text-[10px] text-blue-400/60">66 MB</div>
               <Download size={12} className="ml-auto" />
             </div>
           </a>

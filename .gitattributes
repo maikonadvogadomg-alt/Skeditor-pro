@@ -6,3 +6,5 @@ dist/public/electron/maikon-juridico-pro-1.0.0-x64.nsis.7z filter=lfs diff=lfs m
 dist/public/electron/win-unpacked/maikon-juridico-pro.exe filter=lfs diff=lfs merge=lfs -text
 public/downloads/MaikonJuridicoPro-linux.AppImage filter=lfs diff=lfs merge=lfs -text
 public/downloads/MaikonJuridicoPro-windows.tar.gz filter=lfs diff=lfs merge=lfs -text
+dist/public/downloads/MaikonJuridicoPro-windows.zip filter=lfs diff=lfs merge=lfs -text
+public/downloads/MaikonJuridicoPro-windows.zip filter=lfs diff=lfs merge=lfs -text

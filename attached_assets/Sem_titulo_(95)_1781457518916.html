@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<title>Cirurgião de Código</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: Arial, sans-serif;
+  background: #0a0f1e;
+  color: #e2e8f0;
+  padding: 10px;
+}
+h1 {
+  text-align: center;
+  color: #38bdf8;
+  padding: 15px;
+  font-size: 24px;
+}
+.subtitulo {
+  text-align: center;
+  color: #64748b;
+  margin-bottom: 20px;
+  font-size: 14px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 15px;
+  max-width: 1800px;
+  margin: 0 auto;
+}
+.card {
+  background: #111827;
+  border: 1px solid #1e3a5f;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 15px;
+}
+.card h2 {
+  color: #7dd3fc;
+  font-size: 15px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid #1e3a5f;
+  padding-bottom: 8px;
+}
+button {
+  background: #1d4ed8;
+  color: white;
+  border: none;
+  padding: 10px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: bold;
+  width: 100%;
+  margin: 4px 0;
+  font-size: 13px;
+  transition: background 0.2s;
+}
+button:hover { background: #2563eb; }
+button.verde { background: #065f46; }
+button.verde:hover { background: #047857; }
+button.laranja { background: #92400e; }
+button.laranja:hover { background: #b45309; }
+button.roxo { background: #4c1d95; }
+button.roxo:hover { background: #6d28d9; }
+button.vermelho { background: #7f1d1d; }
+button.vermelho:hover { background: #991b1b; }
+input[type="file"] {
+  width: 100%;
+  background: #0f172a;
+  color: #94a3b8;
+  border: 1px dashed #334155;
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+.bloco-resultado {
+  background: #020617;
+  border: 1px solid #1e3a5f;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 8px 0;
+  font-family: 'Consolas', monospace;
+  font-size: 12px;
+  max-height: 300px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: bold;
+  margin: 2px;
+}
+.tag-verde { background: #064e3b; color: #6ee7b7; }
+.tag-azul { background: #1e3a5f; color: #7dd3fc; }
+.tag-roxo { background: #3b0764; color: #c4b5fd; }
+.tag-amarelo { background: #451a03; color: #fcd34d; }
+.tag-vermelho { background: #450a0a; color: #fca5a5; }
+.item-funcao {
+  background: #0f172a;
+  border-left: 4px solid #3b82f6;
+  padding: 8px 12px;
+  margin: 6px 0;
+  border-radius: 0 6px 6px 0;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.item-funcao:hover { background: #1e293b; }
+.item-funcao.json { border-left-color: #a78bfa; }
+.item-funcao.local { border-left-color: #4ade80; }
+.item-funcao.api { border-left-color: #fb923c; }
+.item-funcao.classe { border-left-color: #f472b6; }
+.item-funcao.evento { border-left-color: #facc15; }
+.nome-funcao { color: #93c5fd; font-weight: bold; font-size: 13px; }
+.desc-funcao { color: #64748b; font-size: 11px; margin-top: 2px; }
+.linha-funcao { color: #475569; font-size: 10px; }
+#areaVisualizacao {
+  background: #020617;
+  border: 1px solid #1e3a5f;
+  border-radius: 8px;
+  padding: 16px;
+  font-family: 'Consolas', monospace;
+  font-size: 13px;
+  min-height: 400px;
+  max-height: 600px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #a5b4fc;
+}
+.manual-item {
+  background: #0f172a;
+  border: 1px solid #1e3a5f;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 8px 0;
+}
+.manual-titulo {
+  color: #38bdf8;
+  font-weight: bold;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.manual-desc {
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.manual-exemplo {
+  background: #020617;
+  color: #4ade80;
+  padding: 8px;
+  border-radius: 6px;
+  font-family: monospace;
+  font-size: 12px;
+  margin-top: 8px;
+}
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 10px 0;
+}
+.stat-box {
+  background: #0f172a;
+  border: 1px solid #1e3a5f;
+  border-radius: 8px;
+  padding: 10px;
+  text-align: center;
+}
+.stat-numero {
+  font-size: 24px;
+  font-weight: bold;
+  color: #38bdf8;
+}
+.stat-label {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+}
+.barra-progresso {
+  background: #1e293b;
+  border-radius: 4px;
+  height: 6px;
+  margin: 4px 0;
+}
+.barra-fill {
+  background: #3b82f6;
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.5s;
+}
+details {
+  margin: 6px 0;
+}
+summary {
+  cursor: pointer;
+  color: #67e8f9;
+  font-weight: bold;
+  padding: 6px;
+  background: #0f172a;
+  border-radius: 6px;
+  font-size: 13px;
+}
+summary:hover { background: #1e293b; }
+.aviso {
+  background: #1c1917;
+  border: 1px solid #78350f;
+  border-radius: 8px;
+  padding: 10px;
+  color: #fcd34d;
+  font-size: 12px;
+  margin: 8px 0;
+}
+#listaBlocos {
+  max-height: 500px;
+  overflow-y: auto;
+}
+.copiado {
+  background: #065f46 !important;
+}
+</style>
+</head>
+<body>
+
+<h1>🔬 CIRURGIÃO DE CÓDIGO</h1>
+<p class="subtitulo">Abre o monstro · Separa em blocos · Explica cada parte · Deixa copiar</p>
+
+<div class="grid">
+
+  <!-- COLUNA ESQUERDA -->
+  <div>
+
+    <!-- CARREGAR -->
+    <div class="card">
+      <h2>📂 1. Carregar o Arquivo</h2>
+      <input type="file" id="arquivo" accept=".html,.js,.txt,.json">
+      <button onclick="carregarArquivo()">🚀 Analisar Arquivo</button>
+      <button class="laranja" onclick="abrirColagem()">📋 Colar Código Direto</button>
+      <button class="vermelho" onclick="limparTudo()">🗑️ Limpar Tudo</button>
+      <div id="statusCarga" style="color:#64748b; font-size:12px; margin-top:8px; text-align:center;">
+        Nenhum arquivo carregado
+      </div>
+    </div>
+
+    <!-- ESTATÍSTICAS -->
+    <div class="card" id="cardStats" style="display:none">
+      <h2>📊 2. Estatísticas do Monstro</h2>
+      <div class="stats">
+        <div class="stat-box">
+          <div class="stat-numero" id="statLinhas">0</div>
+          <div class="stat-label">Linhas</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-numero" id="statKB">0</div>
+          <div class="stat-label">KB</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-numero" id="statFunctions">0</div>
+          <div class="stat-label">Functions</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-numero" id="statJsons">0</div>
+          <div class="stat-label">JSONs</div>
+        </div>
+      </div>
+      <div id="tagDetectadas"></div>
+    </div>
+
+    <!-- AÇÕES -->
+    <div class="card" id="cardAcoes" style="display:none">
+      <h2>🔧 3. O que você quer fazer?</h2>
+      <button class="verde" onclick="mostrarFunctions()">📋 Ver Todas as Functions</button>
+      <button class="verde" onclick="extrairLocalStorage()">🧠 Extrair Cérebro (localStorage)</button>
+      <button class="roxo" onclick="extrairJSON()">📦 Extrair Blocos JSON</button>
+      <button class="roxo" onclick="extrairAPI()">🌐 Extrair Chamadas de API/IA</button>
+      <button class="laranja" onclick="organizarCodigo()">✨ Organizar/Beautify Código</button>
+      <button class="laranja" onclick="extrairHTMLPuro()">🖼️ Extrair Só o HTML (visual)</button>
+      <button onclick="gerarManual()">📖 Gerar Manual do Código</button>
+      <button onclick="copiarTudoOrganizado()">📤 Copiar Tudo Organizado</button>
+    </div>
+
+    <!-- MANUAL RÁPIDO FIXO -->
+    <div class="card">
+      <h2>📖 Manual: O que é cada coisa?</h2>
+
+      <details>
+        <summary>function nome() { }</summary>
+        <div class="manual-item">
+          <div class="manual-desc">
+            Uma <strong>ação</strong> que o código sabe fazer.<br>
+            Começa com <code>function</code>, tem um nome, e tudo que ela faz fica entre <code>{ }</code>.<br>
+            Quando termina o <code>}</code> de fechar, termina a função.
+          </div>
+          <div class="manual-exemplo">function salvarMemoria() {
+  // faz alguma coisa aqui
+}</div>
+        </div>
+      </details>
+
+      <details>
+        <summary>localStorage</summary>
+        <div class="manual-item">
+          <div class="manual-desc">
+            É onde o <strong>cérebro</strong> do seu projeto fica salvo no navegador.<br>
+            Mesmo fechando o navegador, os dados ficam lá.<br>
+            <code>setItem</code> = salvar · <code>getItem</code> = ler · <code>removeItem</code> = apagar
+          </div>
+          <div class="manual-exemplo">localStorage.setItem("cerebro", dados);
+localStorage.getItem("cerebro");</div>
+        </div>
+      </details>
+
+      <details>
+        <summary>{ "chave": "valor" } → JSON</summary>
+        <div class="manual-item">
+          <div class="manual-desc">
+            É um <strong>pacote de dados</strong>. Pode ser a memória da IA, configurações, histórico de conversa, etc.<br>
+            Começa com <code>{</code> e termina com <code>}</code>.<br>
+            Listas começam com <code>[</code> e terminam com <code>]</code>.
+          </div>
+          <div class="manual-exemplo">{ "nome": "Meu Projeto", "versao": 1 }</div>
+        </div>
+      </details>
+
+      <details>
+        <summary>fetch() / API / Gemini / OpenAI</summary>
+        <div class="manual-item">
+          <div class="manual-desc">
+            É a parte que <strong>conversa com a IA</strong> (Gemini, GPT, etc.).<br>
+            <code>fetch</code> faz uma chamada para a internet.<br>
+            Geralmente tem uma URL com <code>api</code> no nome e uma chave secreta (<code>apiKey</code>).
+          </div>
+          <div class="manual-exemplo">fetch("https://api.openai.com/...", {
+  headers: { "Authorization": "Bearer ..." }
+})</div>
+        </div>
+      </details>
+
+      <details>
+        <summary>addEventListener / onclick</summary>
+        <div class="manual-item">
+          <div class="manual-desc">
+            São os <strong>botões e ações</strong> da interface.<br>
+            Quando você clica em algo, ele chama uma função.<br>
+            É o que conecta o visual com a lógica.
+          </div>
+          <div class="manual-exemplo">botao.addEventListener("click", function() {
+  // o que acontece ao clicar
+})</div>
+        </div>
+      </details>
+
+      <details>
+        <summary>import / export / require</summary>
+        <div class="manual-item">
+          <div class="manual-desc">
+            São as <strong>conexões entre arquivos</strong>.<br>
+            <code>import</code> traz algo de outro arquivo.<br>
+            <code>export</code> disponibiliza para outros usarem.<br>
+            Em código embolado isso pode estar quebrado.
+          </div>
+          <div class="manual-exemplo">import { cerebro } from './memoria.js'
+export default minhaFuncao</div>
+        </div>
+      </details>
+
+      <details>
+        <summary>const / let / var</summary>
+        <div class="manual-item">
+          <div class="manual-desc">
+            São <strong>variáveis</strong> — guardam valores temporariamente.<br>
+            <code>const</code> = não muda · <code>let</code> = pode mudar · <code>var</code> = antigo, pode mudar
+          </div>
+          <div class="manual-exemplo">const nome = "Projeto"
+let contador = 0
+var antigo = true</div>
+        </div>
+      </details>
+
+    </div>
+
+  </div>
+
+  <!-- COLUNA DIREITA -->
+  <div>
+
+    <div class="card">
+      <h2 id="tituloVisualizacao">👁️ Visualização / Resultado</h2>
+
+      <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+        <button onclick="copiarVisualizacao()" style="width:auto; padding:8px 14px;" class="verde">
+          📋 Copiar Este Bloco
+        </button>
+        <button onclick="baixarVisualizacao()" style="width:auto; padding:8px 14px;" class="roxo">
+          💾 Baixar como .txt
+        </button>
+        <button onclick="limparVisualizacao()" style="width:auto; padding:8px 14px;" class="vermelho">
+          🗑️ Limpar
+        </button>
+      </div>
+
+      <div id="areaVisualizacao">
+Bem-vindo ao Cirurgião de Código.
+
+Carregue o arquivo gigante da Replit no painel esquerdo.
+
+O que esta ferramenta faz:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ Lê o arquivo embolado
+✅ Conta quantas functions existem
+✅ Detecta o Cérebro (localStorage)
+✅ Separa blocos JSON
+✅ Encontra chamadas de API/IA
+✅ Organiza o código (beautify)
+✅ Gera um manual do que é cada parte
+✅ Deixa você copiar bloco por bloco
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Depois de analisar, traga os blocos aqui para
+montar um projeto novo, limpo e funcional.
+      </div>
+    </div>
+
+    <!-- LISTA DE BLOCOS -->
+    <div class="card" id="cardBlocos" style="display:none">
+      <h2 id="tituloBlocos">📋 Lista de Blocos Encontrados</h2>
+      <div id="listaBlocos"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+let codigoOriginal = "";
+let nomArquivo = "";
+
+// =====================
+// CARREGAR ARQUIVO
+// =====================
+function carregarArquivo() {
+  const input = document.getElementById("arquivo");
+  const file = input.files[0];
+  if (!file) {
+    alert("Selecione um arquivo primeiro!");
+    return;
+  }
+  nomArquivo = file.name;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    codigoOriginal = e.target.result;
+    processarCodigo(file.name);
+  };
+  reader.readAsText(file, "UTF-8");
+}
+
+function abrirColagem() {
+  const texto = prompt("Cole aqui o código (pode ser grande):");
+  if (!texto) return;
+  codigoOriginal = texto;
+  nomArquivo = "codigo-colado.txt";
+  processarCodigo("Código Colado");
+}
+
+// =====================
+// PROCESSAR
+// =====================
+function processarCodigo(nome) {
+  const linhas = codigoOriginal.split('\n').length;
+  const kb = (codigoOriginal.length / 1024).toFixed(1);
+
+  // Contar functions
+  const regexFunc = /function\s+(\w+)\s*\(/g;
+  const regexArrow = /const\s+(\w+)\s*=\s*(?:async\s*)?\(/g;
+  const funcs = [...codigoOriginal.matchAll(regexFunc)];
+  const arrows = [...codigoOriginal.matchAll(regexArrow)];
+  const totalFuncs = funcs.length + arrows.length;
+
+  // Contar JSONs
+  const jsonMatches = codigoOriginal.match(/\{[^{}]{10,}\}/g) || [];
+
+  // Atualizar stats
+  document.getElementById("statLinhas").textContent = linhas.toLocaleString();
+  document.getElementById("statKB").textContent = kb;
+  document.getElementById("statFunctions").textContent = totalFuncs;
+  document.getElementById("statJsons").textContent = jsonMatches.length;
+
+  // Detectar tecnologias
+  let tags = "";
+  if (codigoOriginal.includes("localStorage")) tags += '<span class="tag tag-verde">🧠 localStorage</span>';
+  if (codigoOriginal.includes("gemini") || codigoOriginal.includes("Gemini")) tags += '<span class="tag tag-azul">🤖 Gemini</span>';
+  if (codigoOriginal.includes("openai") || codigoOriginal.includes("OpenAI") || codigoOriginal.includes("gpt")) tags += '<span class="tag tag-azul">🤖 OpenAI/GPT</span>';
+  if (codigoOriginal.includes("fetch(")) tags += '<span class="tag tag-amarelo">🌐 fetch/API</span>';
+  if (codigoOriginal.includes("checkpoint")) tags += '<span class="tag tag-roxo">💾 Checkpoint</span>';
+  if (codigoOriginal.includes("memoria") || codigoOriginal.includes("memory")) tags += '<span class="tag tag-verde">💭 Memória</span>';
+  if (codigoOriginal.includes("cerebro") || codigoOriginal.includes("brain")) tags += '<span class="tag tag-verde">🧠 Cérebro</span>';
+  if (codigoOriginal.includes("<html") || codigoOriginal.includes("<!DOCTYPE")) tags += '<span class="tag tag-azul">🖼️ HTML</span>';
+  if (codigoOriginal.includes("import ") || codigoOriginal.includes("require(")) tags += '<span class="tag tag-amarelo">📦 Módulos</span>';
+  if (codigoOriginal.includes("class ")) tags += '<span class="tag tag-roxo">🏗️ Classes</span>';
+
+  document.getElementById("tagDetectadas").innerHTML = tags;
+
+  // Mostrar cards
+  document.getElementById("cardStats").style.display = "block";
+  document.getElementById("cardAcoes").style.display = "block";
+  document.getElementById("statusCarga").innerHTML = `✅ <strong>${nome}</strong> carregado com sucesso`;
+  document.getElementById("statusCarga").style.color = "#4ade80";
+
+  // Mostrar resumo na visualização
+  mostrarNaVisualizacao("📊 ANÁLISE DO ARQUIVO: " + nome, `
+ARQUIVO: ${nome}
+TAMANHO: ${kb} KB
+LINHAS: ${linhas.toLocaleString()}
+FUNCTIONS: ${totalFuncs}
+BLOCOS JSON: ${jsonMatches.length}
+
+TECNOLOGIAS DETECTADAS:
+${tags.replace(/<[^>]+>/g, '').trim()}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PRÓXIMOS PASSOS:
+Use os botões no painel esquerdo para:
+1. Ver todas as functions → entender o que o código faz
+2. Extrair o Cérebro → pegar a parte de memória/localStorage
+3. Extrair JSONs → ver os dados salvos
+4. Extrair API → pegar a parte que conversa com a IA
+5. Organizar Código → tentar deixar legível
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  `);
+}
+
+// =====================
+// VER FUNCTIONS
+// =====================
+function mostrarFunctions() {
+  if (!codigoOriginal) return alert("Carregue o arquivo primeiro!");
+
+  const linhas = codigoOriginal.split('\n');
+  const blocos = [];
+
+  linhas.forEach((linha, i) => {
+    const limpada = linha.trim();
+
+    // function normal
+    const mFunc = limpada.match(/^(?:async\s+)?function\s+(\w+)\s*\(/);
+    if (mFunc) {
+      blocos.push({ tipo: 'function', nome: mFunc[1], linha: i+1, preview: limpada.substring(0, 80) });
+    }
+
+    // arrow function / const
+    const mArrow = limpada.match(/^(?:export\s+)?(?:const|let)\s+(\w+)\s*=\s*(?:async\s*)?\(/);
+    if (mArrow) {
+      blocos.push({ tipo: 'arrow', nome: mArrow[1], linha: i+1, preview: limpada.substring(0, 80) });
+    }
+
+    // classe
+    const mClasse = limpada.match(/^class\s+(\w+)/);
+    if (mClasse) {
+      blocos.push({ tipo: 'classe', nome: mClasse[1], linha: i+1, preview: limpada.substring(0, 80) });
+    }
+
+    // localStorage
+    if (limpada.includes("localStorage")) {
+      blocos.push({ tipo: 'local', nome: 'localStorage', linha: i+1, preview: limpada.substring(0, 80) });
+    }
+
+    // fetch / API
+    if (limpada.includes("fetch(") || limpada.includes("apiKey") || limpada.includes("api_key")) {
+      blocos.push({ tipo: 'api', nome: 'API/fetch', linha: i+1, preview: limpada.substring(0, 80) });
+    }
+  });
+
+  // Mostrar lista
+  const cardBlocos = document.getElementById("cardBlocos");
+  const listaBlocos = document.getElementById("listaBlocos");
+  const tituloBlocos = document.getElementById("tituloBlocos");
+
+  tituloBlocos.textContent = `📋 ${blocos.length} Blocos Encontrados`;
+  cardBlocos.style.display = "block";
+
+  if (blocos.length === 0) {
+    listaBlocos.innerHTML = '<div class="aviso">Nenhuma function encontrada. O código pode estar muito minificado (tudo em uma linha).</div>';
+    return;
+  }
+
+  let html = "";
+  blocos.forEach((b, idx) => {
+    const cor = b.tipo === 'local' ? 'local' : b.tipo === 'api' ? 'api' : b.tipo === 'classe' ? 'classe' : 'function';
+    const icone = b.tipo === 'local' ? '🧠' : b.tipo === 'api' ? '🌐' : b.tipo === 'classe' ? '🏗️' : '⚡';
+    html += `
+      <div class="item-funcao ${cor}" onclick="extrairFuncaoEspecifica(${idx})" title="Clique para ver o código desta função">
+        <div class="nome-funcao">${icone} ${b.nome}</div>
+        <div class="desc-funcao">${b.preview}...</div>
+        <div class="linha-funcao">Linha ${b.linha} · Clique para extrair</div>
+      </div>
+    `;
+  });
+
+  listaBlocos.innerHTML = html;
+
+  // Guardar para referência
+  window._blocos = blocos;
+
+  mostrarNaVisualizacao(`⚡ ${blocos.length} FUNÇÕES/BLOCOS ENCONTRADOS`,
+    blocos.map(b => `[Linha ${b.linha}] ${b.tipo.toUpperCase()}: ${b.nome}\n  ${b.preview}`).join('\n\n')
+  );
+}
+
+function extrairFuncaoEspecifica(idx) {
+  const bloco = window._blocos[idx];
+  if (!bloco) return;
+
+  const linhas = codigoOriginal.split('\n');
+  const inicio = bloco.linha - 1;
+
+  // Tenta pegar o bloco completo contando chaves
+  let codigo = "";
+  let abertas = 0;
+  let comecou = false;
+
+  for (let i = inicio; i < Math.min(inicio + 200, linhas.length); i++) {
+    const linha = linhas[i];
+    codigo += linha + '\n';
+
+    for (const char of linha) {
+      if (char === '{') { abertas++; comecou = true; }
+      if (char === '}') abertas--;
+    }
+
+    if (comecou && abertas <= 0) break;
+  }
+
+  mostrarNaVisualizacao(`📋 BLOCO EXTRAÍDO: ${bloco.nome} (Linha ${bloco.linha})`, codigo);
+}
+
+// =====================
+// EXTRAIR LOCALSTORAGE
+// =====================
+function extrairLocalStorage() {
+  if (!codigoOriginal) return alert("Carregue o arquivo primeiro!");
+
+  const linhas = codigoOriginal.split('\n');
+  const encontrados = [];
+
+  linhas.forEach((linha, i) => {
+    if (linha.includes("localStorage")) {
+      // Pega contexto (3 linhas antes e depois)
+      const inicio = Math.max(0, i - 2);
+      const fim = Math.min(linhas.length, i + 3);
+      const contexto = linhas.slice(inicio, fim).join('\n');
+      encontrados.push(`[Linha ${i+1}]:\n${contexto}`);
+    }
+  });
+
+  if (encontrados.length === 0) {
+    mostrarNaVisualizacao("🧠 CÉREBRO (localStorage)", "❌ localStorage não encontrado.\nO código pode não usar localStorage, ou pode estar minificado com nome diferente.");
+    return;
+  }
+
+  mostrarNaVisualizacao(
+    `🧠 CÉREBRO: ${encontrados.length} usos de localStorage encontrados`,
+    encontrados.join('\n\n' + '─'.repeat(60) + '\n\n')
+  );
+}
+
+// =====================
+// EXTRAIR JSON
+// =====================
+function extrairJSON() {
+  if (!codigoOriginal) return alert("Carregue o arquivo primeiro!");
+
+  const jsonRegex = /\{(?:[^{}]|\{[^{}]*\})*\}/g;
+  const matches = codigoOriginal.match(jsonRegex) || [];
+
+  const jsonsValidos = [];
+  matches.forEach((m, i) => {
+    if (m.length < 20) return; // ignora JSONs muito pequenos
+    try {
+      const parsed = JSON.parse(m);
+      jsonsValidos.push({ index: i, original: m, parsed: JSON.stringify(parsed, null, 2) });
+    } catch(e) {
+      // não é JSON válido, mas pode ser objeto JS
+      if (m.length > 50) {
+        jsonsValidos.push({ index: i, original: m, parsed: m });
+      }
+    }
+  });
+
+  if (jsonsValidos.length === 0) {
+    mostrarNaVisualizacao("📦 BLOCOS JSON", "Nenhum JSON válido encontrado.\nO código pode estar muito minificado.");
+    return;
+  }
+
+  mostrarNaVisualizacao(
+    `📦 ${jsonsValidos.length} BLOCOS JSON ENCONTRADOS`,
+    jsonsValidos.slice(0, 20).map((j, i) =>
+      `═══ JSON #${i+1} (${j.original.length} chars) ═══\n${j.parsed}`
+    ).join('\n\n')
+  );
+}
+
+// =====================
+// EXTRAIR API
+// =====================
+function extrairAPI() {
+  if (!codigoOriginal) return alert("Carregue o arquivo primeiro!");
+
+  const linhas = codigoOriginal.split('\n');
+  const encontrados = [];
+  const palavrasChave = ['fetch(', 'apiKey', 'api_key', 'Authorization', 'Bearer', 'gemini', 'openai', 'gpt-', 'claude', 'anthropic', 'generativelanguage', 'googleapis'];
+
+  linhas.forEach((linha, i) => {
+    const linhaBaixa = linha.toLowerCase();
+    if (palavrasChave.some(p => linhaBaixa.includes(p.toLowerCase()))) {
+      const inicio = Math.max(0, i - 1);
+      const fim = Math.min(linhas.length, i + 4);
+      const contexto = linhas.slice(inicio, fim).join('\n');
+      encontrados.push(`[Linha ${i+1}]:\n${contexto}`);
+    }
+  });
+
+  if (encontrados.length === 0) {
+    mostrarNaVisualizacao("🌐 CHAMADAS DE API/IA", "Nenhuma chamada de API encontrada.\nPode estar minificada ou usando outro método.");
+    return;
+  }
+
+  mostrarNaVisualizacao(
+    `🌐 ${encontrados.length} CHAMADAS DE API/IA ENCONTRADAS`,
+    encontrados.join('\n\n' + '─'.repeat(60) + '\n\n')
+  );
+}
+
+// =====================
+// ORGANIZAR CÓDIGO
+// =====================
+function organizarCodigo() {
+  if (!codigoOriginal) return alert("Carregue o arquivo primeiro!");
+
+  let organizado = codigoOriginal;
+
+  // Adiciona quebras de linha em lugares estratégicos
+  organizado = organizado
+    .replace(/;(?!\n)/g, ';\n')
+    .replace(/\{(?!\n)/g, '{\n')
+    .replace(/\}(?!\n)/g, '}\n')
+    .replace(/,(?!\n)(?!\s)/g, ',\n')
+    .replace(/\n{3,}/g, '\n\n'); // remove linhas em branco demais
+
+  // Tenta indentar (simples)
+  const linhas = organizado.split('\n');
+  let nivel = 0;
+  const indentado = linhas.map(linha => {
+    const trim = linha.trim();
+    if (!trim) return '';
+
+    if (trim.startsWith('}') || trim.startsWith(']')) nivel = Math.max(0, nivel - 1);
+    const resultado = '  '.repeat(nivel) + trim;
+    if (trim.endsWith('{') || trim.endsWith('[')) nivel++;
+
+    return resultado;
+  });
+
+  organizado = indentado.join('\n');
+
+  mostrarNaVisualizacao("✨ CÓDIGO ORGANIZADO (Beautified)", organizado);
+}
+
+// =====================
+// EXTRAIR HTML PURO
+// =====================
+function extrairHTMLPuro() {
+  if (!codigoOriginal) return alert("Carregue o arquivo primeiro!");
+
+  // Pega só a parte HTML (antes do <script>)
+  const scriptIndex = codigoOriginal.indexOf('<script');
+  if (scriptIndex === -1) {
+    mostrarNaVisualizacao("🖼️ HTML PURO", codigoOriginal);
+    return;
+  }
+
+  const htmlPuro = codigoOriginal.substring(0, scriptIndex);
+  mostrarNaVisualizacao("🖼️ HTML PURO (sem scripts)", htmlPuro);
+}
+
+// =====================
+// GERAR MANUAL
+// =====================
+function gerarManual() {
+  if (!codigoOriginal) return alert("Carregue o arquivo primeiro!");
+
+  const linhas = codigoOriginal.split('\n');
+  let manual = "📖 MANUAL DO SEU CÓDIGO\n";
+  manual += "═".repeat(60) + "\n\n";
+  manual += "Este manual foi gerado automaticamente analisando seu arquivo.\n\n";
+
+  // Detectar seções
+  const secoes = [];
+  linhas.forEach((linha, i) => {
+    const trim = linha.trim();
+    if (trim.match(/^\/\/\s*.{3,}/)) secoes.push({ linha: i+1, comentario: trim });
+    if (trim.match(/^\/\*\*/)) secoes.push({ linha: i+1, comentario: trim });
+    if (trim.match(/^function\s+\w+/)) secoes.push({ linha: i+1, comentario: "FUNÇÃO: " + trim.substring(0, 60) });
+    if (trim.match(/^class\s+\w+/)) secoes.push({ linha: i+1, comentario: "CLASSE: " + trim.substring(0, 60) });
+  });
+
+  // Detectar padrões importantes
+  const temLocalStorage = codigoOriginal.includes("localStorage");
+  const temFetch = codigoOriginal.includes("fetch(");
+  const temGemini = codigoOriginal.toLowerCase().includes("gemini");
+  const temGPT = codigoOriginal.toLowerCase().includes("openai") || codigoOriginal.toLowerCase().includes("gpt");
+  const temCheckpoint = codigoOriginal.toLowerCase().includes("checkpoint");
+  const temMemoria = codigoOriginal.toLowerCase().includes("memoria") || codigoOriginal.toLowerCase().includes("memory");
+
+  manual += "🔍 O QUE ESTE CÓDIGO FAZ:\n";
+  manual += "─".repeat(40) + "\n";
+  if (temLocalStorage) manual += "✅ Salva dados no navegador (localStorage) → Tem um 'Cérebro'\n";
+  if (temFetch) manual += "✅ Faz chamadas para a internet (fetch) → Conversa com APIs\n";
+  if (temGemini) manual += "✅ Usa a IA do Google Gemini\n";
+  if (temGPT) manual += "✅ Usa OpenAI / ChatGPT\n";
+  if (temCheckpoint) manual += "✅ Tem sistema de Checkpoint (salva progresso)\n";
+  if (temMemoria) manual += "✅ Tem sistema de Memória\n";
+
+  manual += "\n📋 ESTRUTURA ENCONTRADA:\n";
+  manual += "─".repeat(40) + "\n";
+
+  if (secoes.length > 0) {
+    secoes.slice(0, 50).forEach(s => {
+      manual += `Linha ${s.linha}: ${s.comentario}\n`;
+    });
+  } else {
+    manual += "⚠️ Código muito minificado - estrutura difícil de detectar automaticamente.\n";
+    manual += "Use 'Organizar Código' primeiro, depois gere o manual novamente.\n";
+  }
+
+  manual += "\n💡 RECOMENDAÇÃO:\n";
+  manual += "─".repeat(40) + "\n";
+  manual += "1. Extraia o Cérebro (localStorage) → é a parte mais valiosa\n";
+  manual += "2. Extraia as chamadas de API → para saber qual IA estava usando\n";
+  manual += "3. Copie os blocos que funcionam\n";
+  manual += "4. Traga aqui para criar um projeto novo e limpo\n";
+
+  mostrarNaVisualizacao("📖 MANUAL DO CÓDIGO", manual);
+}
+
+// =====================
+// COPIAR TUDO
+// =====================
+function copiarTudoOrganizado() {
+  if (!codigoOriginal) return alert("Carregue o arquivo primeiro!");
+  navigator.clipboard.writeText(codigoOriginal).then(() => {
+    alert("✅ Código original copiado!\n\nAgora você pode colar em qualquer lugar.");
+  });
+}
+
+// =====================
+// UTILITÁRIOS
+// =====================
+function mostrarNaVisualizacao(titulo, conteudo) {
+  document.getElementById("tituloVisualizacao").textContent = titulo;
+  document.getElementById("areaVisualizacao").textContent = conteudo;
+}
+
+function copiarVisualizacao() {
+  const texto = document.getElementById("areaVisualizacao").textContent;
+  if (!texto) return;
+  navigator.clipboard.writeText(texto).then(() => {
+    const btn = event.target;
+    btn.textContent = "✅ Copiado!";
+    btn.classList.add("copiado");
+    setTimeout(() => {
+      btn.textContent = "📋 Copiar Este Bloco";
+      btn.classList.remove("copiado");
+    }, 2000);
+  });
+}
+
+function baixarVisualizacao() {
+  const texto = document.getElementById("areaVisualizacao").textContent;
+  if (!texto) return;
+  const blob = new Blob([texto], { type: "text/plain" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "bloco-extraido.txt";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function limparVisualizacao() {
+  document.getElementById("areaVisualizacao").textContent = "Área limpa. Escolha uma ação no painel esquerdo.";
+  document.getElementById("tituloVisualizacao").textContent = "👁️ Visualização / Resultado";
+}
+
+function limparTudo() {
+  codigoOriginal = "";
+  nomArquivo = "";
+  document.getElementById("arquivo").value = "";
+  document.getElementById("cardStats").style.display = "none";
+  document.getElementById("cardAcoes").style.display = "none";
+  document.getElementById("cardBlocos").style.display = "none";
+  document.getElementById("statusCarga").textContent = "Nenhum arquivo carregado";
+  document.getElementById("statusCarga").style.color = "#64748b";
+  limparVisualizacao();
+}
+</script>
+</body>
+</html>
