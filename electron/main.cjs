@@ -1,9 +1,11 @@
 'use strict';
 
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, shell, ipcMain } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { spawn } = require('child_process');
+const os = require('os');
 
 const DIST = path.join(__dirname, '..', 'dist', 'public');
 
@@ -61,6 +63,74 @@ function startServer() {
   });
 }
 
+// ─── Terminal Real via IPC ───────────────────────────────────────────────────
+const sessions = new Map();
+let sessionCounter = 0;
+
+function getShell() {
+  if (process.platform === 'win32') {
+    return { cmd: process.env.ComSpec || 'cmd.exe', args: [] };
+  }
+  const sh = process.env.SHELL || '/bin/bash';
+  return { cmd: sh, args: ['--norc', '--noprofile'] };
+}
+
+ipcMain.handle('terminal:spawn', (event) => {
+  const id = ++sessionCounter;
+  const { cmd, args } = getShell();
+
+  const proc = spawn(cmd, args, {
+    cwd: os.homedir(),
+    env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+
+  sessions.set(id, proc);
+
+  const send = (data) => {
+    try { event.sender.send(`terminal:data:${id}`, data); } catch {}
+  };
+
+  proc.stdout.on('data', d => send(d.toString('utf8')));
+  proc.stderr.on('data', d => send(d.toString('utf8')));
+
+  proc.on('exit', (code) => {
+    try { event.sender.send(`terminal:exit:${id}`, code ?? 0); } catch {}
+    sessions.delete(id);
+  });
+
+  proc.on('error', (err) => {
+    send(`\r\n[Erro ao iniciar shell: ${err.message}]\r\n`);
+    sessions.delete(id);
+  });
+
+  return { id, shell: cmd, home: os.homedir(), platform: process.platform };
+});
+
+ipcMain.on('terminal:write', (_event, { id, data }) => {
+  const proc = sessions.get(id);
+  if (proc && proc.stdin.writable) {
+    proc.stdin.write(data);
+  }
+});
+
+ipcMain.on('terminal:kill', (_event, { id }) => {
+  const proc = sessions.get(id);
+  if (proc) {
+    try { proc.kill('SIGTERM'); } catch {}
+  }
+  sessions.delete(id);
+});
+
+ipcMain.handle('terminal:info', () => ({
+  platform: process.platform,
+  home: os.homedir(),
+  shell: getShell().cmd,
+  arch: process.arch,
+  nodeVersion: process.version,
+}));
+
+// ─── Janela principal ────────────────────────────────────────────────────────
 let mainWindow = null;
 
 async function createWindow() {
@@ -78,6 +148,7 @@ async function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: false,
+      preload: path.join(__dirname, 'preload.cjs'),
       webSecurity: true,
     },
     show: false,
@@ -94,6 +165,8 @@ async function createWindow() {
   mainWindow.loadURL(`http://127.0.0.1:${port}`);
 
   mainWindow.on('closed', () => {
+    sessions.forEach((proc) => { try { proc.kill(); } catch {} });
+    sessions.clear();
     mainWindow = null;
   });
 }

@@ -1,5 +1,21 @@
 [
   {
+    "name": "windows",
+    "label": "Windows x64 (.zip)",
+    "filename": "MaikonJuridicoPro-windows.zip",
+    "size": 44040192,
+    "generated": "2026-06-14T18:11:00.000Z",
+    "description": "Executável Windows — extraia e rode MaikonJuridicoPro.exe"
+  },
+  {
+    "name": "linux",
+    "label": "Linux x64 (AppImage)",
+    "filename": "MaikonJuridicoPro-linux.AppImage",
+    "size": 516947968,
+    "generated": "2026-06-14T18:11:00.000Z",
+    "description": "AppImage Linux — chmod +x e execute diretamente"
+  },
+  {
     "name": "clean",
     "label": "Versão Limpa",
     "filename": "maikon-juridico-pro-clean.zip",
@@ -50,7 +66,7 @@
   },
   {
     "name": "electron",
-    "label": "Electron",
+    "label": "Electron (código-fonte)",
     "filename": "maikon-juridico-pro-electron.zip",
     "size": 475789,
     "generated": "2026-06-12T22:16:17.682Z"

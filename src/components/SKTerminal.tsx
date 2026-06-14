@@ -66,6 +66,58 @@ export default function SKTerminal({ onCommandOutput }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
 
+  // ─── Electron Real Terminal ───────────────────────────────────────────────
+  const isElectron = !!(window as any).electronAPI?.isElectron;
+  const [elecActive, setElecActive] = useState(false);
+  const [elecOutput, setElecOutput] = useState<string>("");
+  const [elecInput, setElecInput] = useState("");
+  const [elecSessionId, setElecSessionId] = useState<number | null>(null);
+  const [elecInfo, setElecInfo] = useState<{ shell: string; home: string; platform: string } | null>(null);
+  const elecOutputRef = useRef<HTMLDivElement>(null);
+  const elecInputRef = useRef<HTMLInputElement>(null);
+  const cleanupRef = useRef<(() => void) | null>(null);
+
+  const elecScroll = useCallback(() => {
+    setTimeout(() => { elecOutputRef.current?.scrollTo({ top: 99999, behavior: "smooth" }); }, 30);
+  }, []);
+
+  const startElecTerminal = useCallback(async () => {
+    const api = (window as any).electronAPI;
+    if (!api) return;
+    const info = await api.info();
+    setElecInfo(info);
+    const result = await api.terminal.spawn();
+    const { id } = result;
+    setElecSessionId(id);
+    setElecOutput(`[Shell: ${info.shell}]\r\n[Pasta: ${info.home}]\r\n[Plataforma: ${info.platform} ${info.arch}]\r\n\r\n`);
+    const removeData = api.terminal.onData(id, (data: string) => {
+      setElecOutput(o => o + data);
+      elecScroll();
+    });
+    api.terminal.onExit(id, (code: number) => {
+      setElecOutput(o => o + `\r\n[Processo encerrado com código ${code}]`);
+      setElecSessionId(null);
+    });
+    cleanupRef.current = removeData;
+    setElecActive(true);
+    setTimeout(() => elecInputRef.current?.focus(), 100);
+  }, [elecScroll]);
+
+  const stopElecTerminal = useCallback(() => {
+    if (cleanupRef.current) { cleanupRef.current(); cleanupRef.current = null; }
+    if (elecSessionId !== null) {
+      (window as any).electronAPI?.terminal.kill(elecSessionId);
+      setElecSessionId(null);
+    }
+    setElecActive(false);
+    setElecOutput("");
+  }, [elecSessionId]);
+
+  const sendElecInput = useCallback((text: string) => {
+    if (elecSessionId === null) return;
+    (window as any).electronAPI?.terminal.write(elecSessionId, text);
+  }, [elecSessionId]);
+
   const push = useCallback((...lines: Line[]) => setOutput(o => [...o, ...lines]), []);
   const scroll = useCallback(() => setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50), []);
 
@@ -199,17 +251,76 @@ export default function SKTerminal({ onCommandOutput }: Props) {
           <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#d29922" }} />
           <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#3fb950" }} />
         </div>
-        <span style={{ fontSize: 11, color: "#8b949e", marginLeft: 4 }}>sk-terminal — proxy · 2min · 10min install</span>
+        <span style={{ fontSize: 11, color: "#8b949e", marginLeft: 4 }}>
+          {elecActive ? `🖥 Shell Real — ${elecInfo?.shell ?? "..."}`  : "sk-terminal — proxy · 2min · 10min install"}
+        </span>
         <div style={{ flex: 1 }} />
+        {isElectron && (
+          <button
+            onClick={() => { elecActive ? stopElecTerminal() : startElecTerminal(); setTermuxActive(false); setTermuxPanel(false); }}
+            style={{ fontSize: 10, padding: "2px 8px", borderRadius: 6, border: elecActive ? "1px solid #58a6ff" : "1px solid #30363d", background: elecActive ? "#0d1f33" : "transparent", color: elecActive ? "#58a6ff" : "#c9d1d9", cursor: "pointer", fontWeight: 700 }}
+          >{elecActive ? "🖥 Fechar Terminal Real" : "🖥 Terminal Real (PC)"}</button>
+        )}
         <button
-          onClick={() => { setTermuxPanel(p => !p); setTermuxActive(false); }}
+          onClick={() => { setTermuxPanel(p => !p); setTermuxActive(false); setElecActive(false); }}
           style={{ fontSize: 10, padding: "2px 8px", borderRadius: 6, border: termuxPanel ? "1px solid #3fb950" : "1px solid #30363d", background: termuxPanel ? "#0d2114" : "transparent", color: termuxPanel ? "#3fb950" : "#8b949e", cursor: "pointer" }}
         >🔌 Termux</button>
         <button
-          onClick={() => setOutput([])}
+          onClick={() => { setOutput([]); setElecOutput(""); }}
           style={{ fontSize: 10, padding: "2px 8px", borderRadius: 6, border: "1px solid #30363d", background: "transparent", color: "#8b949e", cursor: "pointer" }}
         >limpar</button>
       </div>
+
+      {/* Electron Real Terminal */}
+      {elecActive && (
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0 }}>
+          <div
+            ref={elecOutputRef}
+            style={{ flex: 1, overflowY: "auto", padding: "8px 10px", background: "#0d1117", fontSize: 12, lineHeight: 1.5, fontFamily: "inherit", whiteSpace: "pre-wrap", wordBreak: "break-all", cursor: "text" }}
+            onClick={() => elecInputRef.current?.focus()}
+          >
+            <span style={{ color: "#c9d1d9" }}>{elecOutput}</span>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", background: "#161b22", borderTop: "1px solid #30363d" }}>
+            <span style={{ color: "#3fb950", fontWeight: 700, fontSize: 12 }}>$</span>
+            <input
+              ref={elecInputRef}
+              value={elecInput}
+              onChange={e => setElecInput(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === "Enter") {
+                  const cmd = elecInput;
+                  setElecInput("");
+                  sendElecInput(cmd + "\n");
+                } else if (e.key === "c" && e.ctrlKey) {
+                  sendElecInput("\x03");
+                } else if (e.key === "d" && e.ctrlKey) {
+                  sendElecInput("\x04");
+                } else if (e.key === "l" && e.ctrlKey) {
+                  setElecOutput("");
+                } else if (e.key === "Tab") {
+                  e.preventDefault();
+                  sendElecInput("\t");
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  sendElecInput("\x1b[A");
+                } else if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  sendElecInput("\x1b[B");
+                }
+              }}
+              style={{ flex: 1, background: "transparent", border: "none", outline: "none", color: "#f0f6fc", caretColor: "#58a6ff", fontFamily: "inherit", fontSize: 12 }}
+              placeholder={elecSessionId ? "digite um comando e pressione Enter..." : "sessão encerrada"}
+              disabled={!elecSessionId}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+          <div style={{ padding: "2px 10px", background: "#161b22", fontSize: 10, color: "#6e7681" }}>
+            Enter=executar · Ctrl+C=interromper · Ctrl+D=logout · Ctrl+L=limpar · ↑↓=histórico do shell
+          </div>
+        </div>
+      )}
 
       {/* Painel Termux */}
       {termuxPanel && !termuxActive && (
@@ -246,7 +357,7 @@ export default function SKTerminal({ onCommandOutput }: Props) {
 
       {/* Output proxy terminal */}
       <div
-        style={{ flex: 1, overflowY: "auto", padding: "8px 10px", background: "#0d1117", cursor: "text", fontSize: 12, lineHeight: 1.6, display: termuxActive ? "none" : undefined }}
+        style={{ flex: 1, overflowY: "auto", padding: "8px 10px", background: "#0d1117", cursor: "text", fontSize: 12, lineHeight: 1.6, display: (termuxActive || elecActive) ? "none" : undefined }}
         onClick={() => inputRef.current?.focus()}
       >
         {output.map(l => (
@@ -278,7 +389,7 @@ export default function SKTerminal({ onCommandOutput }: Props) {
       </div>
 
       {/* Status bar */}
-      {!termuxActive && (
+      {!termuxActive && !elecActive && (
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "3px 10px", background: "#161b22", borderTop: "1px solid #30363d", fontSize: 10, color: "#6e7681", flexShrink: 0 }}>
           <span>⌨ Enter=executar · ↑↓=histórico · Ctrl+L=limpar · 🔌=Termux real</span>
           <span style={{ marginLeft: "auto" }}>2min · install 10min</span>

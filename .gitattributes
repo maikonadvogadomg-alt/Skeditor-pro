@@ -8,3 +8,5 @@ public/downloads/MaikonJuridicoPro-linux.AppImage filter=lfs diff=lfs merge=lfs 
 public/downloads/MaikonJuridicoPro-windows.tar.gz filter=lfs diff=lfs merge=lfs -text
 dist/public/downloads/MaikonJuridicoPro-windows.zip filter=lfs diff=lfs merge=lfs -text
 public/downloads/MaikonJuridicoPro-windows.zip filter=lfs diff=lfs merge=lfs -text
+dist/public/downloads/MaikonJuridicoPro-linux.AppImage filter=lfs diff=lfs merge=lfs -text
+dist/public/downloads/MaikonJuridicoPro-windows.tar.gz filter=lfs diff=lfs merge=lfs -text
