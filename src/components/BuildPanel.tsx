@@ -3,10 +3,11 @@ import {
   Package, Smartphone, Globe, Zap, GitBranch, X,
   ChevronDown, ChevronRight, Copy, Check, Download,
   Settings2, Key, RefreshCw, FileCode2, AlertCircle,
-  ExternalLink, Play, Archive, HardDriveDownload,
+  ExternalLink, Play, Archive, HardDriveDownload, Code2,
 } from "lucide-react";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
+import HTMLPlayground from "./HTMLPlayground";
 
 interface BuildPanelProps {
   vfs: { listFiles: () => string[]; readFile: (p: string) => string | null; writeFile: (p: string, c: string) => void };
@@ -223,14 +224,130 @@ async function generatePlatformZip(
     const manifest = {
       name: projectName, short_name: name, start_url: "/",
       display: "standalone", background_color: "#111a0a", theme_color: "#2d5a1b",
+      description: `App ${projectName} — instalável sem loja`,
       icons: [
-        { src: "icon-192.png", sizes: "192x192", type: "image/png" },
-        { src: "icon-512.png", sizes: "512x512", type: "image/png" },
+        { src: "icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" },
+        { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" },
       ],
     };
     zip.file("public/manifest.json", JSON.stringify(manifest, null, 2));
-    zip.file("public/sw.js", `const CACHE = 'v1';\nself.addEventListener('install', e => {\n  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/', '/index.html'])));\n});\nself.addEventListener('fetch', e => {\n  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));\n});\n`);
-    zip.file("README-PWA.md", `# PWA (Progressive Web App)\n\n## Adicionar manifest no HTML\nNo \`index.html\`, dentro do \`<head>\`:\n\`\`\`html\n<link rel="manifest" href="/manifest.json">\n<meta name="theme-color" content="#2d5a1b">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-capable" content="yes">\n\`\`\`\n\n## Registrar Service Worker no main.tsx/main.js:\n\`\`\`javascript\nif ('serviceWorker' in navigator) {\n  window.addEventListener('load', () => {\n    navigator.serviceWorker.register('/sw.js');\n  });\n}\n\`\`\`\n\n## Deploy\nHospedie com HTTPS (GitHub Pages, Vercel, Netlify).\nO browser oferecerá "Instalar app" automaticamente.\n`);
+    zip.file("public/sw.js", `// Service Worker — ${projectName}
+const CACHE_NAME = 'pwa-cache-v1';
+const ASSETS = ['/', '/index.html'];
+
+self.addEventListener('install', e => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys =>
+    Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+  ));
+  self.clients.claim();
+});
+
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    caches.match(e.request).then(cached => cached || fetch(e.request)
+      .then(res => {
+        if (res && res.status === 200) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
+        }
+        return res;
+      }).catch(() => caches.match('/index.html'))
+    )
+  );
+});
+`);
+    zip.file("index.html", `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#2d5a1b" />
+  <meta name="description" content="${projectName} — app instalável" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="${projectName}" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <title>${projectName}</title>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js')
+          .then(r => console.log('[PWA] SW registrado:', r.scope))
+          .catch(e => console.warn('[PWA] SW falhou:', e));
+      });
+    }
+  </script>
+</body>
+</html>
+`);
+    zip.file("README-PWA.md", `# PWA — ${projectName}
+
+## O que está incluso
+
+| Arquivo | Função |
+|---|---|
+| \`index.html\` | HTML completo com manifest + SW registration |
+| \`public/manifest.json\` | Manifesto PWA (nome, ícones, tema) |
+| \`public/sw.js\` | Service Worker com cache offline |
+
+## Como publicar
+
+### Netlify (mais fácil)
+\`\`\`bash
+npm install
+npm run build
+# Arraste a pasta dist/ para https://app.netlify.com/drop
+\`\`\`
+
+### Vercel
+\`\`\`bash
+npm install
+npx vercel
+\`\`\`
+
+## Como instalar no celular
+
+1. Publique em algum host HTTPS (Netlify, Vercel, GitHub Pages)
+2. Acesse a URL no Chrome (Android) ou Safari (iPhone)
+3. Menu → **"Adicionar à tela inicial"** ou **"Instalar app"**
+4. ✅ O app fica no celular sem loja!
+
+## Tags importantes do index.html
+
+\`\`\`html
+<!-- Manifesto PWA -->
+<link rel="manifest" href="/manifest.json">
+
+<!-- Tema e cor de fundo -->
+<meta name="theme-color" content="#2d5a1b">
+
+<!-- Suporte iPhone -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="${projectName}">
+
+<!-- Ícone no iPhone -->
+<link rel="apple-touch-icon" href="/icon-192.png">
+\`\`\`
+
+## Service Worker (public/sw.js)
+Já configurado com:
+- Cache de assets na instalação
+- Estratégia "cache first" para requests GET
+- Limpeza automática de versões antigas
+- Fallback para /index.html (SPA routing)
+`);
 
   } else if (target === "git") {
     zip.file("vite.config.ts", CLEAN_VITE_CONFIG);
@@ -344,6 +461,7 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
   const [generating, setGenerating] = useState<BuildTarget | null>(null);
   const [generatingAll, setGeneratingAll] = useState(false);
   const [generated, setGenerated] = useState<string | null>(null);
+  const [showPlayground, setShowPlayground] = useState(false);
 
   const toggle = (id: BuildTarget) => setExpanded(e => e === id ? null : id);
 
@@ -402,133 +520,319 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
 
   const handleGeneratePlano = useCallback(() => {
     const name = projectName;
-    const fileList = vfs.listFiles();
-    const plano = `# 📋 Plano de Melhoria — ${name}
+    const allFiles = vfs.listFiles();
+    const readSafe = (p: string) => { try { return vfs.readFile(p) || ""; } catch { return ""; } };
 
-> Gerado em: ${new Date().toLocaleString("pt-BR")}
-> Arquivos no projeto: ${fileList.length}
+    let pkg: any = {};
+    try { pkg = JSON.parse(readSafe("package.json")); } catch {}
+    const deps: Record<string, string> = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+    const depNames = Object.keys(deps);
 
----
+    const hasReact    = depNames.includes("react") || allFiles.some(f => f.endsWith(".tsx") || f.endsWith(".jsx"));
+    const hasVite     = depNames.includes("vite");
+    const hasNext     = depNames.includes("next");
+    const hasExpress  = depNames.includes("express");
+    const hasTS       = depNames.includes("typescript") || allFiles.some(f => f.endsWith(".ts") || f.endsWith(".tsx"));
+    const hasTailwind = depNames.includes("tailwindcss");
+    const hasPostgres = depNames.includes("pg") || depNames.includes("@neondatabase/serverless") || depNames.includes("postgres");
+    const hasPrisma   = depNames.includes("@prisma/client") || depNames.includes("prisma");
+    const hasMongo    = depNames.includes("mongoose") || depNames.includes("mongodb");
+    const hasPython   = allFiles.some(f => f.endsWith(".py"));
+    const hasHTML     = allFiles.some(f => f.endsWith(".html"));
 
-## ✅ Fase Atual — Versão Web (Replit)
-- [x] App rodando no Replit como Progressive Web App
-- [x] Editor de código com Virtual File System (VFS)
-- [x] Persistência com IndexedDB + localStorage
-- [x] Assistente IA com chamadas diretas (sem proxy)
-- [x] Build & Deploy com ZIPs para todas as plataformas
-- [x] Scanner de arquivos (VFS, APK/ZIP, Web, IA)
+    const stackFront: string[] = [];
+    if (hasNext) stackFront.push("Next.js");
+    else if (hasReact) stackFront.push(`React${hasVite ? " + Vite" : ""}`);
+    if (hasTS) stackFront.push("TypeScript");
+    if (hasTailwind) stackFront.push("Tailwind CSS");
+    if (hasPython) stackFront.push("Python");
+    if (hasHTML && !hasReact && !hasPython) stackFront.push("HTML/CSS/JS");
 
----
+    const stackBack: string[] = [];
+    if (hasExpress) stackBack.push("Node.js + Express");
+    if (hasPostgres) stackBack.push("PostgreSQL");
+    if (hasPrisma)  stackBack.push("Prisma ORM");
+    if (hasMongo)   stackBack.push("MongoDB");
 
-## 📦 Fase 2 — Publicação Web (Próximo Passo - Mais Fácil)
+    const apiRoutes: string[] = [];
+    allFiles.filter(f => f.endsWith(".ts") || f.endsWith(".js")).forEach(f => {
+      const content = readSafe(f);
+      const re = /(?:router|app)\.(get|post|put|patch|delete|use)\s*\(\s*["'`]([^"'`]+)["'`]/gi;
+      let m: RegExpExecArray | null;
+      const reI = new RegExp(re.source, "gi");
+      while ((m = reI.exec(content)) !== null) {
+        const method = m[1].toUpperCase().padEnd(6);
+        const path = m[2];
+        if (!path.includes("{{") && path !== "/") apiRoutes.push(`${method} ${path}  (${f})`);
+      }
+    });
 
-### Netlify (recomendado — grátis, sem conta necessária)
-1. Baixe o ZIP da **Versão Limpa** ou **Netlify** no Build & Deploy
-2. Extraia e rode: \`npm install && npm run build\`
-3. Arraste a pasta \`dist/\` para: https://app.netlify.com/drop
-4. ✅ Pronto — URL pública imediata!
+    const envVars = new Set<string>();
+    allFiles.filter(f => f.endsWith(".ts") || f.endsWith(".js") || f.endsWith(".py")).forEach(f => {
+      const content = readSafe(f);
+      const reI = /process\.env\.([A-Z_][A-Z0-9_]*)/g;
+      let m: RegExpExecArray | null;
+      while ((m = reI.exec(content)) !== null) { if (m[1] !== "NODE_ENV") envVars.add(m[1]); }
+    });
+    [".env", ".env.example"].forEach(ef => {
+      readSafe(ef).split("\n").forEach(line => {
+        const m = line.match(/^([A-Z_][A-Z0-9_]*)=/);
+        if (m) envVars.add(m[1]);
+      });
+    });
 
-### Vercel
-1. Baixe o ZIP **Vercel** no Build & Deploy
-2. Extraia e rode: \`npm install\`
-3. Execute: \`npx vercel\`
-4. Siga o assistente e escolha "Vite"
+    type TNode = { [k: string]: TNode };
+    const root: TNode = {};
+    allFiles.forEach(f => {
+      const parts = f.split("/"); let cur = root;
+      parts.forEach(p => { if (!cur[p]) cur[p] = {}; cur = cur[p]; });
+    });
+    function sortK(t: TNode) {
+      return Object.keys(t).sort((a, b) => {
+        const aD = Object.keys(t[a]).length > 0, bD = Object.keys(t[b]).length > 0;
+        if (aD && !bD) return -1; if (!aD && bD) return 1;
+        return a.localeCompare(b);
+      });
+    }
+    function renderT(t: TNode, prefix: string, nm: string, isLast: boolean): string {
+      const conn = isLast ? "└── " : "├── ";
+      const keys = sortK(t); const isDir = keys.length > 0;
+      let r = prefix + conn + nm + (isDir ? "/" : "") + "\n";
+      keys.forEach((k, i) => { r += renderT(t[k], prefix + (isLast ? "    " : "│   "), k, i === keys.length - 1); });
+      return r;
+    }
+    const topK = sortK(root);
+    const asciiTree = topK.map((k, i) => renderT(root[k], "", k, i === topK.length - 1).trimEnd()).join("\n");
 
-### GitHub Pages (grátis + domínio personalizado)
-1. Baixe o ZIP **GitHub Pages** no Build & Deploy
-2. Crie repositório no GitHub
-3. O workflow \`.github/workflows/deploy.yml\` publica automaticamente
+    const appType = hasNext ? "Full-Stack (Next.js)"
+      : (hasReact && hasExpress) ? "Full-Stack (React + Express)"
+      : hasReact ? "Frontend (React)"
+      : hasExpress ? "Backend/API (Node.js + Express)"
+      : hasHTML ? "Site Web (HTML/CSS/JS)"
+      : hasPython ? "Aplicação Python"
+      : "Projeto de Código";
 
----
+    const scripts = pkg.scripts || {};
+    const totalLines = allFiles.reduce((s, f) => s + readSafe(f).split("\n").length, 0);
+    const now = new Date().toLocaleString("pt-BR");
+    const slug = name.toLowerCase().replace(/\s+/g, "-");
 
-## 📲 Fase 3 — PWA (Instalar no Celular sem APK)
+    const depDeps = Object.keys(pkg.dependencies || {});
+    const devDeps = Object.keys(pkg.devDependencies || {});
 
-**Requisito:** Site publicado com HTTPS (Netlify ou Vercel)
+    const plano = `# PLANO DO PROJETO: ${name}
 
-1. Publique online (Fase 2)
-2. Acesse o site no Chrome do celular
-3. Menu → "Adicionar à tela inicial"
-4. ✅ App instalado! Sem loja, sem APK
-
-> Esta é a forma mais rápida de ter o app no celular.
-
----
-
-## 📱 Fase 4 — APK Android via Capacitor
-
-**Requisito:** Node.js 20+ + Android Studio instalados localmente
-
-1. Baixe o ZIP **Capacitor** no Build & Deploy
-2. Extraia e execute:
-   \`\`\`bash
-   npm install
-   npm install @capacitor/core @capacitor/android @capacitor/cli
-   npx cap init "${name}" "com.${name.toLowerCase().replace(/[^a-z]/g, '')}.app" --web-dir dist
-   npx cap add android
-   npm run build
-   npx cap sync
-   npx cap open android
-   \`\`\`
-3. No Android Studio: Build → Generate Signed APK
-4. Distribua o APK diretamente
-
----
-
-## 📱 Fase 5 — APK via EAS (Expo App Services)
-
-**Requisito:** Conta gratuita em expo.dev + CLI instalado
-
-1. Baixe o ZIP **EAS** no Build & Deploy
-2. Extraia e execute:
-   \`\`\`bash
-   npm install -g @expo/eas-cli
-   npm install
-   expo login
-   eas login
-   eas build --platform android --profile preview
-   \`\`\`
-3. Download do APK pelo painel expo.dev
-
----
-
-## 🖥️ Fase 6 — Executável Desktop (Electron)
-
-**Requisito:** Node.js 20+ instalado localmente
-
-1. Baixe o ZIP **Electron** no Build & Deploy
-2. Extraia e execute:
-   \`\`\`bash
-   npm install
-   npm run electron:dev    # Para testar
-   npm run electron:build  # Para gerar .exe/.dmg/.AppImage
-   \`\`\`
-
----
-
-## 🗺️ Roadmap de Funcionalidades
-
-| Funcionalidade | Prioridade | Fase |
-|---|---|---|
-| Publicação no Netlify/Vercel | 🔴 Alta | 2 |
-| PWA instalável no celular | 🔴 Alta | 3 |
-| Editor de tabelas / markdown rich | 🟡 Média | Contínua |
-| Sincronização em nuvem | 🟡 Média | Contínua |
-| APK Android (Capacitor) | 🟢 Baixa | 4 |
-| App Store / Play Store | 🟢 Baixa | 5-6 |
+> Gerado em: ${now}
+> Arquivos: ${allFiles.length} | Linhas de código: ~${totalLines.toLocaleString("pt-BR")}
 
 ---
 
-## 💡 Dica Importante
+## RESUMO EXECUTIVO
 
-> **A estratégia correta é progressiva:**
-> 1. Web publicada → 2. PWA no celular → 3. APK quando necessário
->
-> Tentar ir direto para APK sem passar pela Web publicada
-> é mais difícil e não é necessário para a maioria dos casos.
+- **Tipo:** ${appType}
+${stackFront.length ? `- **Frontend/Stack:** ${stackFront.join(", ")}` : ""}
+${stackBack.length ? `- **Backend/Dados:** ${stackBack.join(", ")}` : ""}
+${pkg.version ? `- **Versão:** ${pkg.version}` : ""}
+${pkg.description ? `- **Descrição:** ${pkg.description}` : ""}
+${pkg.author ? `- **Autor:** ${pkg.author}` : ""}
 
 ---
-*Arquivo gerado automaticamente pelo SK Editor*
+
+## ESTRUTURA DE ARQUIVOS
+
+\`\`\`
+${name}/
+${asciiTree}
+\`\`\`
+
+---
+${apiRoutes.length > 0 ? `
+## ROTAS DA API DETECTADAS (${apiRoutes.length} endpoint(s))
+
+\`\`\`
+${apiRoutes.join("\n")}
+\`\`\`
+
+---
+` : ""}${Object.keys(scripts).length > 0 ? `
+## SCRIPTS DISPONÍVEIS (package.json)
+
+\`\`\`bash
+${Object.entries(scripts).map(([k, v]) => `npm run ${k.padEnd(12)}  # ${v}`).join("\n")}
+\`\`\`
+
+---
+` : ""}${envVars.size > 0 ? `
+## VARIÁVEIS DE AMBIENTE NECESSÁRIAS
+
+Crie o arquivo \`.env\` na raiz do projeto:
+
+\`\`\`env
+${[...envVars].map(v => `${v}=seu_valor_aqui`).join("\n")}
+\`\`\`
+
+---
+` : ""}
+## DEPENDÊNCIAS (${depNames.length} pacotes)
+
+${depDeps.length > 0 ? `### Produção (${depDeps.length})\n${depDeps.map(d => `- \`${d}\` ${deps[d]}`).join("\n")}` : ""}
+
+${devDeps.length > 0 ? `### Desenvolvimento (${devDeps.length})\n${devDeps.map(d => `- \`${d}\` ${deps[d]}`).join("\n")}` : ""}
+
+---
+
+## GUIA COMPLETO PARA RECRIAR DO ZERO
+
+> Siga este passo a passo em qualquer máquina com Node.js instalado para recriar o projeto ${name}.
+
+### Pré-requisitos
+
+\`\`\`bash
+# Verificar Node.js 20+ instalado
+node -v   # precisa ser v20 ou superior
+npm -v    # precisa ser 10 ou superior
+\`\`\`
+
+> Não tem Node.js? Baixe em: https://nodejs.org (escolha LTS)
+
+---
+
+### Passo 1 — Criar a estrutura do projeto
+
+\`\`\`bash
+${hasNext
+  ? `# Next.js
+npx create-next-app@latest ${slug} --typescript --tailwind --eslint
+cd ${slug}`
+  : hasReact && hasVite
+  ? `# React + Vite + TypeScript
+npm create vite@latest ${slug} -- --template react-ts
+cd ${slug}`
+  : hasReact
+  ? `# React com Create React App
+npx create-react-app ${slug} --template typescript
+cd ${slug}`
+  : `# Projeto Node.js
+mkdir ${slug} && cd ${slug}
+npm init -y`}
+\`\`\`
+
+---
+
+### Passo 2 — Instalar dependências
+
+\`\`\`bash
+${depDeps.length > 0 ? `# Dependências de produção\nnpm install ${depDeps.join(" ")}` : "# Nenhuma dependência de produção detectada"}
+
+${devDeps.length > 0 ? `# Dependências de desenvolvimento\nnpm install --save-dev ${devDeps.join(" ")}` : ""}
+\`\`\`
+
+---
+
+### Passo 3 — Recriar os arquivos do projeto
+
+> Importe o ZIP do projeto pelo SK Editor (ícone 📁 → Importar ZIP)
+> ou copie os ${allFiles.length} arquivos manualmente:
+
+\`\`\`
+${allFiles.join("\n")}
+\`\`\`
+
+---
+${envVars.size > 0 ? `
+### Passo 4 — Configurar variáveis de ambiente
+
+\`\`\`bash
+# Crie o arquivo .env na raiz do projeto:
+cat > .env << 'EOF'
+${[...envVars].map(v => `${v}=seu_valor_aqui`).join("\n")}
+EOF
+\`\`\`
+
+> ⚠️ NUNCA versione o .env no GitHub! Adicione ao .gitignore.
+
+---
+` : ""}
+### Passo ${envVars.size > 0 ? "5" : "4"} — Rodar o projeto
+
+\`\`\`bash
+${scripts.dev ? "npm run dev" : scripts.start ? "npm start" : hasPython ? "python main.py" : "npm start"}
+# O projeto estará disponível em http://localhost:${scripts.dev ? "5173" : "3000"}
+\`\`\`
+
+---
+${hasPostgres || hasPrisma ? `
+### Passo extra — Configurar banco de dados
+${hasPrisma ? `\`\`\`bash
+# Executar migrações Prisma
+npx prisma generate
+npx prisma migrate dev --name init
+npx prisma studio  # interface visual (opcional)
+\`\`\`` : ""}
+${hasPostgres && !hasPrisma ? `> Configure a variável DATABASE_URL no .env com sua connection string PostgreSQL.` : ""}
+
+---
+` : ""}
+
+## CONTEXTO PARA IA
+
+> Copie e cole este bloco para continuar o projeto em qualquer IA (ChatGPT, Gemini, Claude...):
+
+\`\`\`
+Projeto: ${name}
+Tipo: ${appType}
+Stack: ${[...stackFront, ...stackBack].join(", ") || "Não detectado"}
+Arquivos: ${allFiles.length} | Linhas: ~${totalLines.toLocaleString("pt-BR")}
+${apiRoutes.length ? `Rotas API detectadas: ${apiRoutes.length}\n${apiRoutes.join("\n")}` : ""}
+${envVars.size ? `Variáveis de ambiente: ${[...envVars].join(", ")}` : ""}
+
+Estrutura completa do projeto:
+${allFiles.join("\n")}
+\`\`\`
+
+---
+
+## CHECKLIST DE RECRIAÇÃO
+
+- [ ] Node.js 20+ instalado
+- [ ] Projeto criado (\`npm create vite\` ou similar)
+- [ ] Dependências instaladas (\`npm install\`)
+${envVars.size > 0 ? "- [ ] Arquivo .env configurado com as variáveis necessárias" : ""}
+${hasPostgres ? "- [ ] Banco de dados PostgreSQL configurado e acessível" : ""}
+${hasPrisma ? "- [ ] Migrações Prisma executadas (\`npx prisma migrate dev\`)" : ""}
+- [ ] Projeto rodando localmente sem erros
+${scripts.build ? "- [ ] Build de produção testado (\`npm run build\`)" : ""}
+- [ ] Deploy/publicação configurado (Netlify, Vercel, Replit...)
+
+---
+
+## FASES DE PUBLICAÇÃO
+
+### Web (mais fácil — recomendado primeiro)
+1. Baixe o ZIP **Netlify** em Build & Deploy
+2. Extraia → \`npm install && npm run build\`
+3. Arraste a pasta \`dist/\` para https://app.netlify.com/drop
+4. ✅ URL pública em segundos!
+
+### PWA no celular (sem APK)
+1. Publique na web (passo acima)
+2. Acesse no Chrome do Android → Menu → "Adicionar à tela inicial"
+3. ✅ App instalado sem loja!
+
+### APK Android
+1. Baixe o ZIP **Capacitor** ou **EAS** em Build & Deploy
+2. Siga as instruções do README dentro do ZIP
+
+### Executável Desktop (Windows/Linux)
+1. Baixe **MaikonJuridicoPro-windows.zip** ou **MaikonJuridicoPro-linux.AppImage**
+   na seção "Executável Desktop — Electron"
+2. Extraia e execute — roda offline, sem instalar nada
+
+---
+
+*Plano gerado automaticamente pelo SK Code Editor — ${now}*
 `;
+
     vfs.writeFile("PLANO.md", plano);
     setPlanGenerated(true);
     setTimeout(() => setPlanGenerated(false), 3000);
@@ -684,6 +988,7 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
   };
 
   return (
+    <>
     <div className="fixed inset-0 z-[9990] flex flex-col bg-[#0d1117]">
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-700/60 bg-[#161b22] shrink-0">
         <div className="flex items-center gap-2">
@@ -708,15 +1013,23 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
             : <><Archive size={15} /> Baixar TODOS os ZIPs ({SECTIONS.length} plataformas)</>
           }
         </button>
-        <button
-          onClick={handleGeneratePlano}
-          className="w-full flex items-center justify-center gap-2 py-2.5 bg-amber-900/20 border border-amber-600/30 rounded-2xl text-[13px] text-amber-300 font-semibold hover:bg-amber-900/30 transition-all"
-        >
-          {planGenerated
-            ? <><Check size={14} className="text-green-400" /> PLANO.md salvo no projeto!</>
-            : <><FileCode2 size={14} /> Gerar PLANO.md (roteiro de melhoria)</>
-          }
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={handleGeneratePlano}
+            className="flex items-center justify-center gap-2 py-2.5 bg-amber-900/20 border border-amber-600/30 rounded-2xl text-[13px] text-amber-300 font-semibold hover:bg-amber-900/30 transition-all"
+          >
+            {planGenerated
+              ? <><Check size={14} className="text-green-400" /> PLANO.md salvo!</>
+              : <><FileCode2 size={14} /> Gerar PLANO.md</>
+            }
+          </button>
+          <button
+            onClick={() => setShowPlayground(true)}
+            className="flex items-center justify-center gap-2 py-2.5 bg-orange-900/20 border border-orange-600/30 rounded-2xl text-[13px] text-orange-300 font-semibold hover:bg-orange-900/30 transition-all"
+          >
+            <Code2 size={14} /> Playground HTML
+          </button>
+        </div>
           {generated && (
           <div className={`text-[12px] text-center py-1.5 rounded-xl ${generated.startsWith("✅") ? "text-green-400 bg-green-900/20" : "text-red-400 bg-red-900/20"}`}>
             {generated}
@@ -852,5 +1165,8 @@ export default function BuildPanel({ vfs, projectName, onClose, onRunCommand }: 
         </div>
       </div>
     </div>
+
+    {showPlayground && <HTMLPlayground onClose={() => setShowPlayground(false)} />}
+    </>
   );
 }

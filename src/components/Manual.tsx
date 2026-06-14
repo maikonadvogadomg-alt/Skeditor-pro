@@ -1750,6 +1750,141 @@ O app final deve ter: [LISTE AS FUNCIONALIDADES QUE VOCÊ QUER]"</Code>
         );
       })(),
     },
+  {
+    id: "sk-funcoes",
+    icon: "⚡",
+    title: "SK Editor — Funções",
+    content: (
+      <div>
+        <P>
+          Esta seção descreve as <strong className="text-[#7ec87a]">funções reais</strong> implementadas
+          no SK Editor — tudo o que está disponível para você usar agora.
+        </P>
+
+        <H2>📝 Editor de Código</H2>
+        <ul className="space-y-1 mb-3">
+          <Li><strong>Monaco Editor</strong> — mesmo engine do VS Code, com syntax highlight para 25+ linguagens</Li>
+          <Li><strong>Sistema de arquivos virtual (VFS)</strong> — cria, edita e salva arquivos no navegador sem servidor</Li>
+          <Li><strong>Abas múltiplas</strong> — navegue entre arquivos abertos sem perder edições</Li>
+          <Li><strong>Árvore de arquivos</strong> — crie pastas, renomeie, mova e delete via painel lateral</Li>
+          <Li><strong>Persistência automática</strong> — tudo salvo no IndexedDB do navegador, sobrevive a recargas</Li>
+          <Li><strong>Histórico de desfazer</strong> — Ctrl+Z funciona normalmente no editor</Li>
+        </ul>
+
+        <H2>🤖 Assistente IA (Jasmim)</H2>
+        <ul className="space-y-1 mb-3">
+          <Li><strong>Escopo de contexto</strong> — envie o projeto inteiro, apenas a pasta ativa, só o arquivo, ou nenhum</Li>
+          <Li><strong>Múltiplos provedores</strong> — OpenAI, Gemini, Groq, Anthropic, OpenRouter, Perplexity, Grok (xAI)</Li>
+          <Li><strong>Detecção automática de provider</strong> — identifica qual IA usar pelo prefixo da API key</Li>
+          <Li><strong>Aplicar código</strong> — botão para aplicar diretamente o código gerado no arquivo ativo</Li>
+          <Li><strong>Criar arquivo</strong> — a IA pode criar novos arquivos no VFS pelo chat</Li>
+          <Li><strong>Histórico de conversa</strong> — contexto mantido durante a sessão</Li>
+        </ul>
+
+        <H2>🖥️ Terminal Integrado</H2>
+        <ul className="space-y-1 mb-3">
+          <Li><strong>node arquivo.js</strong> — executa JavaScript real com async/await</Li>
+          <Li><strong>fetch(url)</strong> — acesso à internet para APIs com CORS</Li>
+          <Li><strong>require('fs')</strong> — lê e escreve arquivos do VFS</Li>
+          <Li><strong>npm install pacote</strong> — atualiza package.json do projeto</Li>
+          <Li><strong>ls, cat, mkdir, touch, rm, cp, mv</strong> — operações de arquivo</Li>
+          <Li><strong>git status, git log</strong> — informações do repositório</Li>
+        </ul>
+
+        <H2>👁️ Preview em Tempo Real</H2>
+        <ul className="space-y-1 mb-3">
+          <Li><strong>HTML/CSS/JS</strong> — renderiza diretamente no iframe sem build</Li>
+          <Li><strong>React</strong> — transpila com Babel in-browser, resultado ao vivo</Li>
+          <Li><strong>Dimensões responsivas</strong> — simule Mobile (375px), Tablet (768px) e Desktop</Li>
+          <Li><strong>Autorefresh</strong> — atualiza automaticamente ao salvar</Li>
+          <Li><strong>Abrir em nova aba</strong> — visualize em tela cheia</Li>
+        </ul>
+
+        <H2>🧩 Playground HTML</H2>
+        <ul className="space-y-1 mb-3">
+          <Li><strong>Editor + iframe ao vivo</strong> — cole HTML/CSS/JS e veja renderizado instantaneamente</Li>
+          <Li><strong>Ctrl+Enter</strong> — atalho para executar</Li>
+          <Li><strong>Importar arquivo</strong> — abra qualquer .html do seu dispositivo</Li>
+          <Li><strong>Baixar .html</strong> — salve o resultado no computador</Li>
+          <Li><strong>Abrir em nova aba</strong> — visualize em tela cheia</Li>
+          <Li><strong>Scripts habilitados</strong> — JavaScript, alerts, fetch, localStorage tudo funciona</Li>
+          <Li><strong>Atalho de acesso</strong> — botão "Playground HTML" no painel Build & Deploy</Li>
+        </ul>
+
+        <H2>📦 Build & Deploy</H2>
+        <div className="space-y-2 mb-4">
+          {[
+            { icon: "🧹", name: "Versão Limpa",      desc: "ZIP com o projeto limpo, sem configs de Replit. Pronto para qualquer host." },
+            { icon: "🟢", name: "Netlify",           desc: "ZIP com netlify.toml configurado. Arraste a pasta dist/ e está no ar." },
+            { icon: "▲", name: "Vercel",            desc: "ZIP com vercel.json e suporte a rotas SPA." },
+            { icon: "📄", name: "GitHub Pages",      desc: "ZIP com workflow GitHub Actions para deploy automático." },
+            { icon: "📲", name: "PWA",               desc: "ZIP com index.html completo, manifest.json e Service Worker com cache offline." },
+            { icon: "📱", name: "Capacitor (APK)",   desc: "ZIP com capacitor.config.ts para gerar APK Android via Android Studio." },
+            { icon: "🚀", name: "EAS (APK na nuvem)", desc: "ZIP com app.json e eas.json para build APK via expo.dev sem Android Studio." },
+            { icon: "🖥️", name: "Electron (Desktop)", desc: "ZIP com main.cjs e electron-builder.yml para gerar .exe, .dmg e .AppImage." },
+          ].map(({ icon, name, desc }) => (
+            <div key={name} className="bg-[#0d1309] border border-[#2d4a1e] rounded-lg p-3">
+              <div className="flex items-center gap-2 mb-1">
+                <span>{icon}</span>
+                <strong className="text-[#7ec87a] text-sm">{name}</strong>
+              </div>
+              <p className="text-[#6b8f68] text-xs leading-relaxed">{desc}</p>
+            </div>
+          ))}
+        </div>
+
+        <H2>📋 Gerador de PLANO.md</H2>
+        <ul className="space-y-1 mb-3">
+          <Li><strong>Análise automática do VFS</strong> — detecta stack (React, Vite, TypeScript, Tailwind, Express, Prisma...)</Li>
+          <Li><strong>Árvore ASCII de arquivos</strong> — estrutura visual de pastas e arquivos</Li>
+          <Li><strong>Rotas de API detectadas</strong> — extrai endpoints GET/POST/PUT/DELETE automaticamente</Li>
+          <Li><strong>Variáveis de ambiente</strong> — lista todas as process.env.* usadas</Li>
+          <Li><strong>Dependências completas</strong> — lista packages de produção e desenvolvimento</Li>
+          <Li><strong>Guia para recriar do zero</strong> — passo a passo: criar projeto, instalar deps, configurar .env, rodar</Li>
+          <Li><strong>Contexto para IA</strong> — bloco pronto para colar em qualquer IA e continuar o projeto</Li>
+          <Li><strong>Checklist de recriação</strong> — lista de verificação para deploy completo</Li>
+        </ul>
+
+        <H2>🔍 Scanner de Arquivos</H2>
+        <ul className="space-y-1 mb-3">
+          <Li><strong>Análise de VFS</strong> — detecta tecnologias, mapeia componentes e estrutura do projeto</Li>
+          <Li><strong>Importar APK/ZIP</strong> — extrai e analisa o conteúdo de pacotes Android ou zips</Li>
+          <Li><strong>Análise de URL</strong> — faz scraping de sites para extrair código e estrutura</Li>
+          <Li><strong>Análise via IA</strong> — envia o projeto para a IA gerar um relatório detalhado</Li>
+        </ul>
+
+        <H2>🐙 GitHub</H2>
+        <ul className="space-y-1 mb-3">
+          <Li><strong>Clonar repositório</strong> — clone qualquer repo público ou privado (com token)</Li>
+          <Li><strong>Criar repositório</strong> — cria um novo repo no GitHub direto do editor</Li>
+          <Li><strong>Commit e Push</strong> — commite e envie arquivos do VFS para o GitHub</Li>
+          <Li><strong>Pull</strong> — sincronize mudanças do repositório remoto para o VFS</Li>
+        </ul>
+
+        <H2>☁️ Backup Google Drive</H2>
+        <ul className="space-y-1 mb-3">
+          <Li><strong>Backup automático</strong> — salva o projeto atual no Drive</Li>
+          <Li><strong>Restaurar versões</strong> — recupere versões anteriores do projeto</Li>
+          <Li><strong>Sincronizar</strong> — mantenha o projeto sincronizado entre dispositivos</Li>
+        </ul>
+
+        <H2>📁 Importar / Exportar</H2>
+        <ul className="space-y-1 mb-3">
+          <Li><strong>Importar ZIP ou TAR.GZ</strong> — extrai e carrega qualquer projeto de código</Li>
+          <Li><strong>Exportar ZIP</strong> — baixa o projeto VFS completo como .zip</Li>
+          <Li><strong>Compatível com</strong> VS Code, Replit, Glitch, GitHub, CodeSandbox</Li>
+        </ul>
+
+        <H2>🖥️ App Desktop (Electron)</H2>
+        <ul className="space-y-1 mb-3">
+          <Li><strong>Windows</strong> — MaikonJuridicoPro-windows.zip disponível para download direto</Li>
+          <Li><strong>Linux</strong> — MaikonJuridicoPro-linux.AppImage disponível para download direto</Li>
+          <Li><strong>Servidor embutido</strong> — roda offline sem navegador, a 100% localmente</Li>
+          <Li><strong>Sem instalação</strong> — extraia o ZIP e execute o .exe (Windows) ou .AppImage (Linux)</Li>
+        </ul>
+      </div>
+    ),
+  },
   ];
 
   const activeSection = sections.find((s) => s.id === active) || sections[0];
